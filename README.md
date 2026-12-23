@@ -60,13 +60,17 @@ python -m http.server 8000
 
 ## ディレクトリ構成
 
-- `index.html` — 初見向けトップページ（クイックスタート・再開・操作早見表・個別リンク）
-- `github_landing.css` / `github_landing.js` — トップページ用スタイル・自動割付＆再開スクリプト
+- `index.html` — 初見向けトップページ（利用規約同意・クイックスタート・再開・結果送信・操作早見表）
+- `terms.html` — 利用規約・プライバシーポリシー全文
+- `submit_config.js` — データ送信先（GAS ウェブアプリ URL）の設定ファイル
+- `github_landing.css` / `github_landing.js` / `github_submit.js` / `github_submit_bridge.js` — トップページ・送信クライアント・終了画面連携スクリプト
+- `gas/Code.gs` / `gas/SETUP_GAS.md` — Google Drive / Sheets へ匿名データと端末性能を自動保存する Google Apps Script 一式と設定手順
 - `.nojekyll` — GitHub Pages 用設定ファイル
 - `app/` — Experiment 3 本体（`participant.html`, `index.html`, `battery.html`, `l6.html`, `operations.html`, `display_review.html`, `js/`, `css/`, `assets/`）
 
-## データの扱いとプライバシー
+## データの扱いと自動収集の設定（管理者向け）
 
-- 回答・操作履歴はお使いのブラウザー内（IndexedDB / localStorage）にのみ保存され、外部サーバーへ自動送信されません。
-- 氏名など個人を特定できる情報は入力しないでください。
-- 本パッケージに参加者データや自動テストの生成物は含まれていません。
+- 開始時に利用規約への同意を必須とし、**「匿名データを送信する」** または **「送信せずローカル体験のみ」** を選択できます。
+- 同意記録（規約版・同意日時・送信許諾）および匿名 PC 性能情報（CPU コア数・概算メモリ・WebGL GPU レンダラー・画面解像度・軽量 rAF フレーム間隔）をセッションデータに記録します。
+- 自動収集を有効にするには、`gas/SETUP_GAS.md` の手順（約5分）に従って Google Apps Script をデプロイし、発行された URL を `submit_config.js` の `endpointUrl` に設定してプッシュしてください。
+- 氏名など個人を特定できる情報は収集しません。本パッケージに参加者データや自動テストの生成物は含まれていません。

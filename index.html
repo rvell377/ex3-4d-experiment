@@ -18,7 +18,7 @@
       <div class="env-badges" aria-label="推奨環境">
         <span>PC ブラウザー推奨（Chrome / Edge）</span>
         <span>キーボード＋マウス推奨</span>
-        <span>外部送信なし・ローカル保存</span>
+        <span>匿名データのみ・送信の有無を選択可</span>
       </div>
     </div>
   </header>
@@ -32,9 +32,11 @@
       <p id="resume-summary" class="resume-summary"></p>
       <div class="action-row">
         <a id="resume-open" class="btn btn--primary" href="app/participant.html">続きから再開する</a>
+        <button id="resume-submit" type="button" class="btn btn--accent" hidden>結果を送信する</button>
         <button id="resume-export" type="button" class="btn btn--secondary">現在の記録を JSON 保存</button>
         <a class="btn btn--ghost" href="app/operations.html">参加者一覧・CSV出力</a>
       </div>
+      <p id="resume-submit-status" class="status-msg" role="status"></p>
     </section>
 
     <section class="steps-strip" aria-label="初見の進め方 3ステップ">
@@ -97,8 +99,30 @@
             </label>
           </div>
 
+          <fieldset class="consent-box">
+            <legend>利用規約・データの扱いへの同意（必須）</legend>
+            <p class="consent-note">
+              氏名・メールアドレス等の個人識別情報は収集しません（匿名の操作・回答・端末性能情報のみ）。いつでも途中で中断できます。映像酔いを感じたら直ちに休憩・中止してください。
+              <a href="terms.html" target="_blank" rel="noopener">利用規約・プライバシーポリシー全文を読む</a>
+            </p>
+            <label class="check-row">
+              <input id="qs-agree-terms" type="checkbox" required>
+              <span>利用規約・プライバシーポリシー（版：<code id="qs-terms-version">ex3-terms-2026-12-24-v1</code>）を読み、同意します（18歳以上または保護者の同意あり）</span>
+            </label>
+            <div class="radio-group" role="radiogroup" aria-label="データ送信の選択">
+              <label class="check-row">
+                <input type="radio" name="qs-submit-mode" value="submit" checked>
+                <span><strong>匿名データを送信する</strong>（終了時または任意の中断時に「送信」ボタンを押して提供）</span>
+              </label>
+              <label class="check-row">
+                <input type="radio" name="qs-submit-mode" value="local">
+                <span><strong>送信せずローカル体験のみ</strong>（外部送信は一切行わず、このブラウザー内だけで体験）</span>
+              </label>
+            </div>
+          </fieldset>
+
           <div class="action-row">
-            <button id="qs-start" type="submit" class="btn btn--primary btn--large">練習からスタートする</button>
+            <button id="qs-start" type="submit" class="btn btn--primary btn--large">同意して練習からスタートする</button>
           </div>
           <p id="qs-status" class="status-msg" role="status"></p>
         </form>
@@ -145,9 +169,9 @@
       <p class="eyebrow">PRIVACY &amp; DATA / データの扱い</p>
       <h2>保存と結果の共有について</h2>
       <ul class="plain-list">
-        <li>回答や操作履歴は<strong>お使いのブラウザー内（IndexedDB / localStorage）にのみ保存</strong>され、外部サーバーへ自動送信されません。</li>
-        <li>本名やメールアドレスなどの個人を特定できる情報は入力しないでください（匿名コードをご利用ください）。</li>
-        <li>協力者として結果を提出する場合は、終了後にこのページの「現在の記録を JSON 保存」または運用画面の「全体JSON」「CSV一式」からファイルを保存して担当者へ共有してください。</li>
+        <li>体験中の記録はまずお使いのブラウザー内（IndexedDB / localStorage）に保存されます。</li>
+        <li>開始時に<strong>「匿名データを送信する」</strong>を選んだ場合のみ、終了時（または任意の中断時）に「結果を送信する」ボタンを押すことで匿名データが送信されます。<strong>「ローカル体験のみ」</strong>を選んだ場合は外部送信を行いません。</li>
+        <li>本名やメールアドレスなどの個人を特定できる情報は入力しないでください。送信後の削除依頼は匿名コード（または受付ID）を添えてご連絡ください（詳細は<a href="terms.html">利用規約</a>）。</li>
       </ul>
     </section>
 
@@ -181,6 +205,8 @@
   <script src="app/js/session/operations.js"></script>
   <script src="app/js/session/participant_registry.js"></script>
   <script src="app/js/session/participant_flow.js"></script>
+  <script src="submit_config.js"></script>
+  <script src="github_submit.js"></script>
   <script src="github_landing.js"></script>
 </body>
 </html>
