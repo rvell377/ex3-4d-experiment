@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Experiment 3 (ex3) — 4次元空間探索 体験・実験ページ</title>
+  <link rel="stylesheet" href="github_landing.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">EXPERIMENT 03 · 4D SPATIAL COGNITION</p>
+      <h1>4次元空間を歩いて体験する<br>Experiment 3（ex3）</h1>
+      <p class="lead">
+        3次元画面を通して4次元空間（XYZW）を歩き、見え方の違い（投影法／スライス法）と空間の理解を体験・計測するブラウザーアプリです。
+        インストールやアカウント登録は不要で、すべてお使いのブラウザー内で動作します。
+      </p>
+      <div class="env-badges" aria-label="推奨環境">
+        <span>PC ブラウザー推奨（Chrome / Edge）</span>
+        <span>キーボード＋マウス推奨</span>
+        <span>外部送信なし・ローカル保存</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="resume-card" class="card card--resume" hidden aria-live="polite">
+      <div class="card-head">
+        <p class="eyebrow">RESUME / 途中保存があります</p>
+        <h2>前回の続きから再開できます</h2>
+      </div>
+      <p id="resume-summary" class="resume-summary"></p>
+      <div class="action-row">
+        <a id="resume-open" class="btn btn--primary" href="app/participant.html">続きから再開する</a>
+        <button id="resume-export" type="button" class="btn btn--secondary">現在の記録を JSON 保存</button>
+        <a class="btn btn--ghost" href="app/operations.html">参加者一覧・CSV出力</a>
+      </div>
+    </section>
+
+    <section class="steps-strip" aria-label="初見の進め方 3ステップ">
+      <div class="step-item">
+        <span class="step-num">1</span>
+        <div>
+          <h3>コースを選んで開始</h3>
+          <p>下の「練習からスタート」を押すだけで準備完了。面倒な事前設定は不要です。</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <span class="step-num">2</span>
+        <div>
+          <h3>専用練習で操作を覚える</h3>
+          <p>画面のガイドに沿って、歩き方・4D移動・見え方を1操作ずつ体験します。</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <span class="step-num">3</span>
+        <div>
+          <h3>体験・終了後に保存</h3>
+          <p>途中で一時停止や休憩が可能。終わったら結果JSONを保存して共有できます。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="course-grid" aria-label="始め方を選ぶ">
+      <article class="card card--featured">
+        <div class="badge-row">
+          <span class="badge badge--rec">初見おすすめ</span>
+          <span class="badge">ガイド付き</span>
+        </div>
+        <h2>コース A：練習から順番に体験する</h2>
+        <p class="card-desc">
+          操作練習 → 回答練習 → 空間課題（L1〜L5・L6）まで、画面の案内に従って順番に進みます。
+          途中で閉じても、同じブラウザーならこのページから続きを再開できます。
+        </p>
+
+        <form id="quickstart-form" class="quickstart-form">
+          <label class="field">
+            <span>参加者コード（ニックネームや匿名ID・空欄なら自動作成）</span>
+            <input id="qs-code" type="text" maxlength="60" placeholder="例：guest-01（本名は入力しないでください）" autocomplete="off">
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span>ボリューム</span>
+              <select id="qs-count">
+                <option value="1" selected>お試し短縮版（各系列1問・約10〜15分）</option>
+                <option value="2">標準版（各系列2問・全18試行・約25〜40分）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>最初の表示方式</span>
+              <select id="qs-order">
+                <option value="random" selected>自動ランダム（推奨）</option>
+                <option value="projection">投影法から始める</option>
+                <option value="slice">スライス法から始める</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button id="qs-start" type="submit" class="btn btn--primary btn--large">練習からスタートする</button>
+          </div>
+          <p id="qs-status" class="status-msg" role="status"></p>
+        </form>
+      </article>
+
+      <article class="card">
+        <div class="badge-row">
+          <span class="badge">登録不要・すぐ試せる</span>
+        </div>
+        <h2>コース B：まずは4Dの島を自由に歩く</h2>
+        <p class="card-desc">
+          記録や課題の流れを気にせず、4次元の小島を自由に歩き回って「投影法」と「スライス法」の見え方を試せます。
+          画面上部の「共通操作から始める」から単体チュートリアルも遊べます。
+        </p>
+        <div class="action-row">
+          <a class="btn btn--secondary btn--large" href="app/index.html">4Dの島を自由に歩く</a>
+        </div>
+
+        <hr class="divider">
+        <h3 class="subhead">個別ページから試す</h3>
+        <ul class="quick-links">
+          <li><a href="app/battery.html"><strong>L1〜L5 空間課題</strong><span>位置・距離・角度・4D回転・超立方体サイコロ</span></a></li>
+          <li><a href="app/l6.html"><strong>L6 島探索と地図課題</strong><span>島の探索・再訪・方向推定・記憶地図・自己位置</span></a></li>
+          <li><a href="app/display_review.html?pair=projection"><strong>見え方の比較ギャラリー</strong><span>投影法とスライス法を並べて観察（操作なしでも閲覧可）</span></a></li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">CONTROLS / 操作早見表</p>
+      <h2>基本操作（まずはこれだけ覚えればOK）</h2>
+      <p class="note">3D画面をクリックしてからキーボードで操作します。操作を解除したいときは <kbd>Esc</kbd> を押してください。</p>
+      <div class="controls-grid">
+        <div class="ctrl-item"><div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><p>前後左右へ歩く</p></div>
+        <div class="ctrl-item"><div class="keys"><kbd>Q</kbd> / <kbd>E</kbd></div><p><strong>4次元目の追加方向</strong>（− / ＋）へ移動</p></div>
+        <div class="ctrl-item"><div class="keys"><kbd>左ドラッグ</kbd></div><p>周囲を見回す（視点回転）</p></div>
+        <div class="ctrl-item"><div class="keys"><kbd>Shift</kbd> + <kbd>左ドラッグ</kbd></div><p><strong>4D方向転換</strong>（前方と追加方向を回す）</p></div>
+        <div class="ctrl-item"><div class="keys"><kbd>右ドラッグ</kbd> / <kbd>Ctrl</kbd>+<kbd>左ドラッグ</kbd></div><p>外側から画面を回して観察（操作主も表示）</p></div>
+        <div class="ctrl-item"><div class="keys"><kbd>Space</kbd> / <kbd>Enter</kbd></div><p>ジャンプ ／ 目印の近くで訪問確認</p></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">PRIVACY &amp; DATA / データの扱い</p>
+      <h2>保存と結果の共有について</h2>
+      <ul class="plain-list">
+        <li>回答や操作履歴は<strong>お使いのブラウザー内（IndexedDB / localStorage）にのみ保存</strong>され、外部サーバーへ自動送信されません。</li>
+        <li>本名やメールアドレスなどの個人を特定できる情報は入力しないでください（匿名コードをご利用ください）。</li>
+        <li>協力者として結果を提出する場合は、終了後にこのページの「現在の記録を JSON 保存」または運用画面の「全体JSON」「CSV一式」からファイルを保存して担当者へ共有してください。</li>
+      </ul>
+    </section>
+
+    <details class="card card--details">
+      <summary>実験者・研究協力者向けメニュー（詳細割付・CSV出力・ベンチマーク）</summary>
+      <div class="operator-grid">
+        <a href="app/operations.html"><strong>試行運用・詳細割付</strong><span>セル・波・補助条件の指定、参加者交代、8種CSV出力</span></a>
+        <a href="app/participant.html"><strong>参加者入口</strong><span>作成済み記録のコード確認・進行案内</span></a>
+        <a href="app/response_practice.html"><strong>課題別回答練習</strong><span>方向ハンドル・地図エディタ・自己位置指定の単独練習</span></a>
+        <a href="app/object_lab.html"><strong>4D物体回転ラボ</strong><span>6平面のSO(4)回転と断面・投影の単独観察</span></a>
+        <a href="app/calibration.html"><strong>試遊・校正記録</strong><span>運用JSONの読み込み、観察・つまずき・採用判断の記録</span></a>
+        <a href="app/render_benchmark.html"><strong>端末描画ベンチマーク</strong><span>静止・回転時の描画負荷とフレーム間隔を測定</span></a>
+      </div>
+    </details>
+  </main>
+
+  <footer class="footer">
+    <p>Experiment 3 (ex3) — GitHub Pages Ready Edition · 外部ライブラリ不要（ローカルThree.js同梱）</p>
+  </footer>
+
+  <script src="app/js/core/contracts.js"></script>
+  <script src="app/js/core/rotation4d.js"></script>
+  <script src="app/js/core/frame4d.js"></script>
+  <script src="app/js/render/display4d.js"></script>
+  <script src="app/js/tasks/island_tasks.js"></script>
+  <script src="app/js/world/branching_islands.js"></script>
+  <script src="app/js/tasks/spatial_response.js"></script>
+  <script src="app/js/tutorial/tutorial.js"></script>
+  <script src="app/js/tutorial/response_course.js"></script>
+  <script src="app/js/session/measurement_protocol.js"></script>
+  <script src="app/js/session/operations.js"></script>
+  <script src="app/js/session/participant_registry.js"></script>
+  <script src="app/js/session/participant_flow.js"></script>
+  <script src="github_landing.js"></script>
+</body>
+</html>

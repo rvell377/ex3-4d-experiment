@@ -1,0 +1,87 @@
+{
+  "capturedAt": "2026-10-21T00:00:07.899Z",
+  "source": "sandbox_intuition/index.html",
+  "sourceKind": "original-application-screenshot",
+  "sha256": "1011adefe66b9df2af178267ed45cd2abf1fa052f201f4f9f6cbbe9a587ebf26",
+  "sourceHashes": {
+    "sandbox_intuition/js/app/intuition_app.js": "50a41ba1f071e8733d9462dc5fa6aec28d9d13801b4e6df5ab8991c8a5307b6e",
+    "sandbox_intuition/js/math/projection4d.js": "d47dfb5840e8f1756777acf3db8f1c0853cc0c1e0cf10a106023ed6175473058"
+  },
+  "viewport": {
+    "width": 1500,
+    "height": 1000
+  },
+  "state": {
+    "phase": "active",
+    "trialId": "L1_1",
+    "runId": "1792540806012-7a0464e0-2969-4d84-80e8-ded8683e2808",
+    "runMode": "practice",
+    "paused": false,
+    "index": 0,
+    "travelling": false,
+    "waypointIndex": 0,
+    "visited": [],
+    "fixedCondition": null,
+    "avatarPos": {
+      "x": 0,
+      "y": -3.65,
+      "z": 2,
+      "w": 0
+    },
+    "recordCount": 0,
+    "trialType": "depth_estimation",
+    "visibleStimuli": 0,
+    "vertices": [],
+    "cellEdgeCount": 0
+  },
+  "controls": [
+    {
+      "id": "formal-projection",
+      "value": "perspective"
+    },
+    {
+      "id": "saved-sessions",
+      "value": ""
+    },
+    {
+      "id": "trial-select",
+      "value": "0"
+    },
+    {
+      "id": "cog-w-slider",
+      "value": "0"
+    },
+    {
+      "id": "slider-xw",
+      "value": "0"
+    },
+    {
+      "id": "slider-yw",
+      "value": "0"
+    },
+    {
+      "id": "slider-zw",
+      "value": "0"
+    },
+    {
+      "id": "slider-xy",
+      "value": "0"
+    },
+    {
+      "id": "slider-xz",
+      "value": "0"
+    },
+    {
+      "id": "slider-yz",
+      "value": "0"
+    },
+    {
+      "id": "slider-focal",
+      "value": "2"
+    }
+  ],
+  "cameraDisclosure": "内部カメラの座標・姿勢は診断APIに未公開。撮影条件を数値的に同一とみなさない。",
+  "note": "元アプリの実表示。v3の共通場面と刺激・眼・縮尺を合わせていない。外観・補助の参照用。",
+  "errors": [],
+  "isolatedErrors": []
+}
