@@ -2,7 +2,7 @@
 body.focus-view-active{overflow:hidden}.focus-expanded,.focus-host:fullscreen{position:fixed!important;inset:0!important;width:100%!important;max-width:none!important;height:100dvh!important;box-sizing:border-box;margin:0!important;padding:12px!important;z-index:10000;background:#0d1826;overflow:auto}
 .tutorial-workspace.focus-expanded{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}
 .tutorial-active .tutorial-workspace.focus-expanded{grid-template-columns:minmax(0,1fr) minmax(280px,340px)}
-.focus-expanded #canvas-shell{min-height:300px;height:100%;max-height:none}.focus-expanded #world{height:100%;min-height:300px}.focus-expanded #tutorial-guide-host{height:100%;overflow:auto;max-height:none}
+.focus-expanded #canvas-shell{min-height:300px;height:100%;max-height:none}.focus-expanded #world{height:calc(100dvh - 76px)!important;min-height:360px}.focus-expanded #tutorial-guide-host{height:auto;overflow:auto;max-height:calc(100dvh - 88px)}
 .focus-expanded .task-workspace{max-width:none}.focus-expanded .canvas-shell{max-height:none}
 #tutorial-world-guide{position:absolute;transform:translate(-50%,-50%);z-index:6;pointer-events:none;text-align:center;max-width:240px;color:#fff;filter:drop-shadow(0 2px 3px #000)}
 .guide-arrow{display:block;font-size:36px;line-height:42px;color:#ffe075;-webkit-text-stroke:1px #192331}.guide-caption{display:block;padding:5px 9px;background:#132237f2;border:2px solid #ffe075;border-radius:7px;font-size:14px;font-weight:700;white-space:normal}
@@ -11,10 +11,10 @@ body.focus-view-active{overflow:hidden}.focus-expanded,.focus-host:fullscreen{po
 
 #scene-only-toggle{position:relative;z-index:16;margin:6px;min-height:40px}
 body.scene-only #scene-only-toggle{position:fixed;right:16px;top:12px;z-index:20002}
-body.scene-only .battery-stimulus,body.scene-only #viewer{position:fixed!important;inset:0!important;z-index:20000;background:#0d1826;padding:0!important;overflow:hidden}
+body.scene-only .battery-stimulus,body.scene-only #viewer,body.scene-only #canvas-shell{position:fixed!important;inset:0!important;z-index:20000;background:#0d1826;padding:0!important;overflow:hidden;border-radius:0!important}
 body.scene-only .battery-stimulus>*:not(#geometry-views):not(#coordinate-chart):not(#candidate-views),body.scene-only #viewer>*:not(.canvas-shell):not(#l6-world){display:none!important}
 body.scene-only #geometry-views{height:100dvh;display:flex!important}body.scene-only #geometry-views>div{flex:1;min-width:0}body.scene-only #geometry-views h3{display:none}
-body.scene-only #geometry-views canvas,body.scene-only #l6-world,body.scene-only #viewer .canvas-shell{width:100%!important;height:100dvh!important;max-height:none!important}
+body.scene-only #geometry-views canvas,body.scene-only #l6-world,body.scene-only #viewer .canvas-shell,body.scene-only #world{width:100%!important;height:100dvh!important;max-height:none!important}
 body.scene-only #coordinate-chart{height:90dvh!important}body.scene-only #candidate-views canvas{height:43dvh!important}
 .focus-expanded #geometry-views canvas,.focus-expanded #l6-world{height:65dvh!important;max-height:none!important}
 

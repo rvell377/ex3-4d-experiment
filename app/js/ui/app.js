@@ -315,6 +315,7 @@
         target.addEventListener('pointermove', event => { if (dragging && !blocked()) { if (dragMode === 'orbit') {if(!observationLocked()){viewport?.rotateDisplay(event.movementX,event.movementY);dragMotion+=Math.hypot(event.movementX,event.movementY);}} else if(player.look(event.movementX,event.movementY,event.shiftKey)&&event.shiftKey&&display.orbitCoupling&&!observationLocked()){viewport?.rotateDisplay(event.movementX,event.movementY);player.emit('display_orbit_changed',{orbit:viewport?.orbit,reason:'coupled-extra-rotation'});} } });
         const endDrag = () => { if (dragging && dragMode === 'orbit'&&dragMotion>.5) player.emit('display_orbit_changed', { orbit: viewport?.orbit,reason:'outer-drag',button:dragButton,inputTarget:outerControls.target }); dragging = false; };
         target.addEventListener('pointerup', endDrag); target.addEventListener('lostpointercapture', endDrag); target.addEventListener('pointercancel', suspend);
+        target.addEventListener('focus', () => { if (!paused && !dialog.open) { focused = true; updateStatusHud(); } });
         target.addEventListener('blur', () => { if (focused) player.emit('focus_lost', {}); suspend(); });
     }
     document.addEventListener('keydown', event => {
