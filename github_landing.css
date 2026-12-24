@@ -376,6 +376,31 @@ a { color: var(--accent); }
   gap: 12px;
 }
 
+.guide4-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.guide4-item {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.guide4-item h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: #ffe18b;
+}
+
+.guide4-item p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #d5e4f7;
+}
+
 .ctrl-item {
   background: var(--surface-alt);
   border: 1px solid var(--border);
@@ -460,6 +485,7 @@ kbd {
 @media (max-width: 860px) {
   .steps-strip,
   .course-grid,
+  .guide4-grid,
   .controls-grid,
   .operator-grid {
     grid-template-columns: 1fr;

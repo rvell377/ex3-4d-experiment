@@ -7,6 +7,10 @@ body [hidden]{display:none!important}
 #battery-summary,#battery-feedback{overflow-wrap:anywhere}
 
 body[data-task-kind="position"] #geometry-views,body[data-task-kind="distance"] #geometry-views,body[data-task-kind="angle"] #geometry-views{grid-template-columns:1fr}
+body[data-task-kind="position"] #geometry-views canvas,body[data-task-kind="distance"] #geometry-views canvas,body[data-task-kind="angle"] #geometry-views canvas{height:460px}
+#battery-instruction{font-size:15px;line-height:1.75;color:#dce9f8}
+.battery-response button,.battery-response input,.battery-response select,.battery-stimulus button{font-size:13.5px}
+#battery-reference table{font-size:13px}
 
 #spatial-camera-controls .button-row{gap:6px}#battery-main:focus{outline:2px solid #8ec9ff;outline-offset:2px}
 

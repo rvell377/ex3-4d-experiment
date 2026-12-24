@@ -6,7 +6,7 @@
     const inWorld=()=>!!item?.points&&session.condition.spatialDisplay==='world-2';
     const visual=()=>!!item?.points&&['visual-1','world-2'].includes(session.condition.spatialDisplay);
     const aidsLocked=()=>!!runtime?.trial;
-    function defaultAids(worldMode=false){return {depthColor:false,outlines:true,faces:true,occlusion:true,monitor:worldMode,screenMode:worldMode?'six':'none',screenOpacity:0.16,clipImage:false,bodyAnchor:false,far:null};}
+    function defaultAids(worldMode=false){return {depthColor:false,outlines:true,faces:true,occlusion:true,monitor:worldMode,screenMode:'none',screenOpacity:0.16,clipImage:false,bodyAnchor:false,far:null};}
     const baseDisplaySettings=()=>session.condition.spatialDisplay==='world-2'?G.worldSpatialSettings(session.condition.mode):session.condition.spatialDisplay==='visual-1'?G.spatialSettings(session.condition.mode):G.settings(session.condition.mode);
     const displaySettings=()=>{
         const base=baseDisplaySettings();

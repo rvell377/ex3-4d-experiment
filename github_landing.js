@@ -197,7 +197,9 @@
     status.textContent = 'セッションを準備しています…';
     try {
       const code = ($('qs-code').value || '').trim() || makeGuestCode();
-      const count = Number($('qs-count').value) === 2 ? 2 : 1;
+      const courseValue = $('qs-count').value;
+      const isLite = courseValue === 'lite';
+      const count = courseValue === '2' ? 2 : 1;
       const order = $('qs-order').value;
       const cell = chooseCell(order);
       const allocationWave = Math.floor(Math.random() * 6);
@@ -223,9 +225,16 @@
         protocol: 'pilot-13',
         allocationWave,
         aidProfile: 'controlled',
-        projectionScreens: 'six',
+        projectionScreens: 'none',
         contact: false
       });
+      if (isLite) {
+        run.trials = run.trials
+          .filter(t => t.type === 'l6' || ['position', 'distance', 'angle'].includes(t.kind))
+          .map((t, idx) => ({ ...t, id: 'trial-' + idx }));
+        run.protocol.coverage = 'lite-spatial-navigation-subset';
+        run.protocol.omittedSeries = ['rotation', 'image', 'cells', 'fold', 'roll-predict', 'roll-reproduce'];
+      }
       run.consent = {
         termsVersion: cfg.termsVersion,
         agreedTerms: true,
@@ -254,6 +263,7 @@
         cell: run.cell,
         islandPool: run.islandPool,
         source: 'github-quickstart',
+        courseMode: isLite ? 'lite' : 'full-' + count,
         orderPreference: order,
         termsVersion: cfg.termsVersion,
         consentToSubmit,

@@ -22,10 +22,26 @@
   const mainSection = document.querySelector('main .panel');
   if (mainSection) mainSection.after(panel);
 
+  const introGuide = document.createElement('section');
+  introGuide.id = 'github-intro-guide';
+  introGuide.className = 'panel';
+  introGuide.hidden = true;
+  introGuide.style.marginTop = '14px';
+  introGuide.innerHTML =
+    '<h3>操作と見え方のひとことガイド</h3>' +
+    '<ul style="line-height:1.85;font-size:14px;margin:8px 0 0;padding-left:20px">' +
+      '<li><strong>移動</strong>：画面をクリックしてから <code>W/A/S/D</code>（前後左右）、<code>Q/E</code>（4つ目の追加方向）、<code>左ドラッグ</code>（見回し）、<code>Shift+左ドラッグ</code>（4D方向転換）。</li>' +
+      '<li><strong>投影法</strong>：4D空間を透かして立体像で見ます（既定は中央像のみで見やすく表示）。</li>' +
+      '<li><strong>スライス法</strong>：今の自分の4D位置を通る薄い断面だけを表示します。</li>' +
+      '<li><strong>右ドラッグ／外側観察</strong>：身体を動かさずカメラだけ回せます。回すと操作主の位置も表示されます。</li>' +
+    '</ul>';
+  if (mainSection) mainSection.after(introGuide);
+
   let currentRun = null;
 
   async function refresh() {
     const title = document.getElementById('portal-title')?.textContent || '';
+    introGuide.hidden = !['これから行うこと', '操作の練習'].includes(title);
     const isDone = title === 'すべての課題が終わりました';
     if (!isDone) {
       panel.hidden = true;
