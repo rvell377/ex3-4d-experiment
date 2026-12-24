@@ -240,14 +240,28 @@
       };
       run.devicePerformance = devicePerformance;
       run.submissions = [];
+      const isAdminSkip = code === '00000';
+      if (isAdminSkip) {
+        run.isAdminTest = true;
+        run.training = {
+          source: 'operator-exception',
+          reason: 'admin-code-00000',
+          skipped: ['操作チュートリアル', '課題別回答練習'],
+          at: Date.now()
+        };
+      }
       O.event(run, 'created', {
         cell: run.cell,
         islandPool: run.islandPool,
         source: 'github-quickstart',
         orderPreference: order,
         termsVersion: cfg.termsVersion,
-        consentToSubmit
+        consentToSubmit,
+        adminSkip: isAdminSkip
       });
+      if (isAdminSkip) {
+        O.event(run, 'deviation_training_override', run.training);
+      }
       O.validateProtocol(run);
       await freshStore.save(run);
 
