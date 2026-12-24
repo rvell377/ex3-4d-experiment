@@ -172,8 +172,8 @@
       const total = run.trials?.length || 0;
       const kind = total > 0 && completed >= total && !O.reviewDue(run) ? 'completed' : 'partial';
       const res = await S.submitRun(run, kind);
-      status.textContent = `送信が完了しました！受付ID：${res.submissionId}（参加者コード：${run.participant}）。ご協力ありがとうございます。`;
       await refreshResume();
+      status.textContent = `送信が完了しました！受付ID：${res.submissionId}（参加者コード：${run.participant}）。ご協力ありがとうございます。`;
     } catch (err) {
       status.textContent = '送信できませんでした：' + err.message;
       btn.disabled = false;
