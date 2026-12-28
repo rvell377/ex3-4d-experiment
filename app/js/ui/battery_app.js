@@ -1,5 +1,9 @@
 (async function(){
-    'use strict';const flow=await V3ParticipantBridge.prepare('battery');if(flow.blocked)return;
+    'use strict';
+    const example=new URLSearchParams(location.search).get('example')==='position';
+    const flow=await V3ParticipantBridge.prepare(example?'position-example':'battery');
+    if(flow.blocked)return;
+    if(example&&!flow.active){location.replace('participant.html');return;}
     const B=V3Battery,C=V3Contracts,R=V3Rotation,G=V3BatteryGeometry,$=id=>document.getElementById(id),pose=new R.ObjectPose();
     let spatialStimulus=null;
     let runtime=null,taskLayout=null,spatialOffset=0,cameraControls=null,spatialCamera=new V3SpatialCamera.Camera();
@@ -73,6 +77,7 @@
             wBadge.hidden=true;
             const entries=[['A',item.points[0],'#74b4ff',.24],['B',item.points[1],'#ffb866',.24],['C',item.points[2],'#7ef296',.24],['O',C.vec(0,0,0,0),'#ffffff',.10],['+X',C.vec(4,0,0,0),'#ff859f',.13],['+Y',C.vec(0,4,0,0),'#ffe47a',.13],['+Z',C.vec(0,0,4,0),'#70e6f5',.13],['+W',C.vec(0,0,0,4),'#cfa3ff',.13]];
             for(const [text,point,color,half] of entries){
+                if(example&&!['C','O','+X','+Y'].includes(text))continue;
                 if(settings.mode==='slice'&&Math.abs(player.frame.local(point,player.position).n)>half+.04)continue;
                 const proj=mainView.guidePosition(point,player,settings);
                 if(!proj||!proj.visible||Math.abs(proj.x)>.96||Math.abs(proj.y)>.94)continue;
@@ -112,7 +117,7 @@
         const colors=['#80c2ff','#ffca8b','#a6e0ab'];['xy','xz','zw'].forEach((pair,i)=>{const ww=small?w:w/3,hh=small?140:h,x=small?0:i*ww,y=small?i*hh:0,s=Math.min((ww-50)/10,(hh-40)/10),ox=x+ww/2,oy=y+hh/2+10;ctx.font='12px sans-serif';ctx.fillStyle='#ddd';ctx.fillText(pair.toUpperCase(),x+8,y+16);for(let n=-4;n<=4;n++){ctx.strokeStyle=n===0?'#859bb4':'#2a3a51';ctx.beginPath();ctx.moveTo(ox+n*s,oy-4*s);ctx.lineTo(ox+n*s,oy+4*s);ctx.moveTo(ox-4*s,oy+n*s);ctx.lineTo(ox+4*s,oy+n*s);ctx.stroke();ctx.fillStyle='#9bb0c8';ctx.fillText(n,ox+n*s-3,oy+4*s+15);ctx.fillText(n,ox-4*s-18,oy-n*s+4);}item.points.forEach((p,j)=>{const px=ox+p[pair[0]]*s,py=oy-p[pair[1]]*s;ctx.fillStyle=colors[j];ctx.beginPath();ctx.arc(px,py,5,0,Math.PI*2);ctx.fill();ctx.fillText('ABC'[j],px+7,py-7-j*2);});ctx.fillStyle='#ddd';ctx.fillText(pair[0].toUpperCase()+'→ '+pair[1].toUpperCase()+'↑',x+ww-70,y+16);});
     }
     function load(){
-        dispose();item=session.current();if(!item){finish();return;}record('item_started',{taskLayoutVersion:V3TaskLayout.VERSION,id:item.id,familyId:item.familyId,kind:item.kind,mode:session.condition.mode,offset:item.offset||0});spatialOffset=0;spatialStimulus=inWorld()?G.worldSpatialObject(item):null;spatialCamera.reset();choice=null;locked=false;pending=false;options=null;rollLog=[];lastGrade=null;pose.reset();if(item.initial)pose.matrix=item.initial.slice();die=item.kind.startsWith('roll')?B.dieFor(item):null;
+        dispose();item=session.current();if(!item){finish();return;}record('item_started',{taskLayoutVersion:V3TaskLayout.VERSION,id:item.id,familyId:item.familyId,kind:item.kind,mode:session.condition.mode,offset:item.offset||0});spatialOffset=0;spatialStimulus=inWorld()?G.worldSpatialObject(item):null;if(example)spatialStimulus.boxes=spatialStimulus.boxes.filter(box=>box.id!=='point-A'&&box.id!=='point-B');spatialCamera.reset();choice=null;locked=false;pending=false;options=null;rollLog=[];lastGrade=null;pose.reset();if(item.initial)pose.matrix=item.initial.slice();die=item.kind.startsWith('roll')?B.dieFor(item):null;
         taskLayout?.battery(session,item);$('battery-task').hidden=false;$('battery-progress').textContent=`${session.condition.split==='practice'?'練習':'評価候補'} · ${session.index+1} / ${session.items.length} · ${session.condition.measurement?.domain==='reference'?'共通座標図（方式比較対象外）':session.condition.mode==='slice'?'スライス':'投影'}`;$('battery-title').textContent=B.names[item.kind];$('battery-reference').replaceChildren();$('battery-feedback').textContent='';$('battery-next').hidden=true;
         $('coordinate-chart').hidden=!item.points||visual();$('geometry-views').hidden=!!item.points&&!visual();$('spatial-controls').hidden=!visual()||inWorld();$('spatial-camera-controls').hidden=!inWorld();$('spatial-offset-label').hidden=session.condition.mode!=='slice';$('spatial-offset').value='0';$('spatial-offset-value').textContent='0.0';$('target-view').hidden=item.kind!=='rotation';$('candidate-views').hidden=item.kind!=='image';$('candidate-views').replaceChildren();$('choice-label').hidden=!['cells','fold','roll-predict'].includes(item.kind);$('battery-choice').replaceChildren(...labels(B.LABELS));const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='胞の記号を選択';placeholder.disabled=true;placeholder.selected=true;$('battery-choice').prepend(placeholder);$('battery-choice').required=!$('choice-label').hidden;$('rotation-controls').hidden=item.kind!=='rotation';$('roll-controls').hidden=item.kind!=='roll-reproduce';$('observation-controls').hidden=inWorld()||!!item.points&&!visual()||item.kind==='image';setNumeric([]);
         const instructions={position:'点Cのworld座標XYZWを答えてください。各図の1目盛は1単位です。',distance:'点AとBの4D距離を答えてください。XY・XZ・ZWを合わせて全成分を確認できます。',angle:'点Bを頂点とするA–B–Cの4D角度を度数で答えてください。',rotation:'目標の4D姿勢を再現してください。色付きの形状と4軸の方向表が基準です。形が同じ断面に見えるだけでは一致としません。',image:session.condition.mode==='projection'?'初期姿勢に下記の世界基準回転を順に加えた後、同じ観察条件で見える投影像を1つ選んでください。':'初期姿勢に下記の世界基準回転を順に加えた後、同じ断面位置・観察条件で見える断面像を1つ選んでください。',cells:'3D/4D表示を見て、指定した胞に隣接しない反対側の胞を選んでください。',fold:'3D展開図を4Dへ折り畳んだとき、指定した胞の反対側になる胞を選んでください。図の線は貼り合わせる接続です。','roll-predict':'初期の胞配置から、指定の順に転がした後の接地胞（−Y）を予測してください。','roll-reproduce':'目標の位置と全8胞の方向を再現してください。Yを上とし、±X/±Z/±Wへ1単位転がします。操作列は自由です。'};
@@ -131,8 +136,25 @@
             if(item.kind==='roll-reproduce'){table('目標の胞配置',cellRows(item.target.matrix));table('目標のworld位置',[C.AXES.map(k=>k.toUpperCase()),C.AXES.map(k=>item.target.position[k])]);}
             addView($('battery-main'),()=>V3ObjectGeometry.stimulus('tesseract',die?B.flat(die.matrix):item.initial,C.vec(0,0,2,0)),'die');
         }
+        if(example){
+            $('main-view-label').textContent='色付きの目盛と緑の目印';
+            $('battery-progress').textContent='採点前の見本';
+            $('battery-title').textContent='緑の目印Cの位置を読む';
+            $('battery-instruction').textContent='白いOから目盛を数えます。色付きの軸は1目盛が1単位です。画面をクリックし、練習と同じように見回したり、Q/Eで追加方向へ動いたりして、目印Cの見え方を確かめてください。目印は同じ位置にあります。'+(session.condition.mode==='slice'?'断面から外れると目印が消えます。反対に動くと同じ目印が見えます。':'');
+            $('battery-reference').replaceChildren();
+            const heading=document.createElement('h3'),steps=document.createElement('ul');
+            heading.textContent='軸と目盛を読む';
+            for(const text of ['O（白）を基準にします。ここでは4つの値がすべて0です。','X（桃色）は、Oからプラスへ2目盛です。','Y（黄色）・Z（水色）・W（紫）は、Oと同じ値です。']){
+                const line=document.createElement('li');
+                line.textContent=text;
+                steps.append(line);
+            }
+            $('battery-reference').append(heading,steps);
+            $('battery-submit').textContent='見本の答えを確認する';
+            $('battery-skip').hidden=true;
+        }
         if(inWorld()){cameraControls=new V3SpatialCameraControls.Controls($('battery-main'),$('spatial-camera-controls'),spatialCamera,()=>!locked&&session.pausedAt==null,(type,data)=>{if(type)record(type,data);cameraControls?.refresh();dirty=true;},renderers[0]);record('camera_initial',{...spatialCamera.snapshot(),interactionVersion:'shared-observation-2'});}
-        for(const e of $('battery-answer').elements)e.disabled=false;$('battery-abort').disabled=false;syncDisplayAids();updateCurrent();dirty=true;
+        for(const e of $('battery-answer').elements)e.disabled=false;$('battery-abort').disabled=example;syncDisplayAids();if(example)$('battery-display-aids').hidden=true;updateCurrent();dirty=true;
     }
     function updateCurrent(){if(item.kind==='rotation'){const old=$('current-basis');old?.remove();const pre=document.createElement('pre');pre.id='current-basis';pre.textContent='現在の4軸方向\n'+basis(pose.matrix).map(r=>r.join(' ')).join('\n');$('battery-reference').append(pre);}if(die){const old=$('current-die');old?.remove();const pre=document.createElement('pre');pre.id='current-die';pre.textContent='現在位置 '+JSON.stringify(die.position)+'\n'+cellRows(B.flat(die.matrix)).map(r=>r.join(' ')).join('\n');if(item.kind==='roll-reproduce')$('battery-reference').append(pre);}dirty=true;}
     for(const dir of B.DIRS){const b=document.createElement('button');b.type='button';b.textContent=dir;b.dataset.roll=dir;b.onclick=()=>safe(()=>{if(locked||session?.pausedAt!=null||!die)return;die.roll(dir);rollLog.push(dir);record('rolled',{direction:dir,position:die.position,matrix:B.flat(die.matrix)});updateCurrent();});$('roll-controls').append(b);}
@@ -140,8 +162,30 @@
     function rotate(sign){if(locked||session?.pausedAt!=null)return;pose.rotate($('battery-plane').value,Number($('battery-angle').value)*sign);record('rotated',pose.snapshot());updateCurrent();}
     $('battery-plus').onclick=()=>safe(()=>rotate(1));$('battery-minus').onclick=()=>safe(()=>rotate(-1));$('battery-pose-undo').onclick=()=>{if(!locked&&session?.pausedAt==null&&pose.undo()){record('rotation_undo');updateCurrent();}};
     function answer(){if(item.kind==='position')return Object.fromEntries(C.AXES.map(k=>[k,Number($('battery-answer').elements[k].value)]));if(['distance','angle'].includes(item.kind))return Number($('battery-answer').elements.value.value);if(item.kind==='rotation')return pose.matrix.slice();if(item.kind==='roll-reproduce')return {matrix:B.flat(die.matrix),position:{...die.position},operations:[...rollLog]};if(item.kind==='image'){if(choice==null)throw Error('候補を選んでください。');return choice;}return $('battery-choice').value;}
+    function submitExample(){
+        cameraControls?.release();
+        if(locked)return;
+        const grade=B.grade(item,answer());
+        $('battery-feedback').textContent=grade.correct
+            ?'読み取れました。次の課題でも、目印を見比べて元の空間での位置を答えます。'
+            :'桃色のXを2、黄色のY・水色のZ・紫のWを0として入力してみましょう。';
+        if(!grade.correct)return;
+        locked=true;
+        for(const e of $('battery-answer').elements)e.disabled=true;
+        $('battery-next').textContent='見本を終えて次へ';
+        $('battery-next').hidden=false;
+    }
     function submit(skip=false){cameraControls?.release();if(locked||session?.pausedAt!=null||!session?.current())return;const a=skip?null:answer(),evaluation=item.kind==='image'?{answered:!skip,correct:skip?null:choice===options.correctIndex,mode:session.condition.mode,imageMetric:'distinct-colored-world-image'}:null;lastGrade=session.submit(a,evaluation);locked=true;for(const e of $('battery-answer').elements)e.disabled=true;syncDisplayAids();if(lastGrade){$('battery-feedback').textContent=lastGrade.answered?(lastGrade.correct?'一致しました。':'今回は一致していません。')+' '+JSON.stringify(lastGrade):'未回答として保存しました。';}if(lastGrade){const truth=item.kind==='image'?'候補 '+(options.correctIndex+1):JSON.stringify(B.expected(item));$('battery-feedback').textContent+=' 正解：'+truth;}else $('battery-feedback').textContent='回答を記録しました。評価は系列の終了後に表示します。';if(flow.active)$('battery-feedback').textContent='回答を記録しました。';pending=true;$('battery-next').hidden=false;$('battery-next').textContent=session.ended?(flow.active?'課題を終了':'結果へ'):'次の問題へ';}
-    $('battery-answer').onsubmit=e=>{e.preventDefault();safe(()=>submit());};$('battery-skip').onclick=()=>safe(()=>submit(true));$('battery-next').onclick=()=>safe(()=>{if(pending&&session?.pausedAt==null)load();});
+    $('battery-answer').onsubmit=e=>{e.preventDefault();safe(()=>example?submitExample():submit());};
+    $('battery-skip').onclick=()=>safe(()=>submit(true));
+    $('battery-next').onclick=async()=>{
+        if(!example){safe(()=>{if(pending&&session?.pausedAt==null)load();});return;}
+        if(!locked||$('battery-next').disabled)return;
+        $('battery-next').disabled=true;
+        flow.button.disabled=true;
+        try{await flow.finishPositionExample();}
+        catch(e){$('battery-error').textContent=e.message;$('battery-next').disabled=false;flow.button.disabled=false;}
+    };
     $('battery-start').onclick=()=>safe(()=>{seed=runtime?.trial?.seed||$('battery-seed').value.trim();const pool=B.makePool(seed);session=new B.Session(pool,{kind:runtime?.trial?.kind||$('battery-kind').value,split:runtime?.trial?.split||$('battery-split').value,mode:runtime?.trial?.mode||$('battery-mode').value,count:runtime?.trial?.count||Number($('battery-count').value),offset:runtime?.trial?.offset||0,spatialDisplay:runtime?.trial?(runtime.trial.measurement?.spatialDisplay||'reference-1'):'world-2',...(runtime?.trial?.measurement?{measurement:runtime.trial.measurement}:{})});aids=defaultAids(session.condition.spatialDisplay==='world-2');committedAids={...aids};$('battery-setup').hidden=true;load();});
     function finish(){taskLayout?.battery(session,item);dispose();$('battery-task').hidden=true;$('battery-results').hidden=false;$('battery-abort').disabled=true;const result=session.result(),host=$('battery-summary');host.replaceChildren();for(const row of result.rows){const p=document.createElement('p');p.textContent=`${row.id}：${row.evaluation.answered?(row.evaluation.correct?'一致':'不一致'):'未回答'} · ${JSON.stringify(row.evaluation)}`;host.append(p);}const p=document.createElement('p');p.textContent=`未実施 ${result.missingIds.length} 問。共通課題と方式別の像予測は別集計です。能力の総合点は作りません。`;host.append(p);}
     $('battery-abort').onclick=()=>safe(()=>{session?.abort();finish();});
@@ -162,6 +206,23 @@
     $('spatial-offset').oninput=()=>{if(!canObserve()){ $('spatial-offset').value=String(spatialOffset);return;}spatialOffset=Number($('spatial-offset').value);$('spatial-offset-value').textContent=spatialOffset.toFixed(1);record('spatial_slice_changed',{offset:spatialOffset});dirty=true;};
     window.addEventListener('resize',()=>{if(item?.points&&!visual())chart();dirty=true;});
     function pause(reason='manual'){cameraControls?.release();if(!session||session.ended)return;session.pause(reason);taskLayout?.battery(session,item);for(const e of $('battery-answer').elements)e.disabled=true;syncDisplayAids();$('battery-feedback').textContent='停止中です。上の一時停止／再開ボタンで再開してください。';updateStatusPill();}
+    if(example){
+        document.body.classList.add('assessment-page','position-example');
+        $('battery-setup').hidden=true;
+        $('battery-abort').hidden=true;
+        $('task-help').hidden=true;
+        flow.button.textContent='入口に戻る';
+        document.querySelector('header h1').textContent='位置の見本';
+        flow.status.textContent='採点用の課題は練習のあとに始まります。途中で戻った場合は、この見本から再開できます。';
+        const demonstration={
+            id:'position-guide-example',familyId:'position-guide-example',version:B.VERSION,
+            kind:'position',split:'practice',methodSpecific:false,
+            points:[C.vec(),C.vec(),C.vec(2,0,0,0)]
+        };
+        session=new B.Session([demonstration],{kind:'position',split:'practice',mode:flow.state.mode,count:1,spatialDisplay:'world-2'});
+        aids=defaultAids(true);
+        load();
+    }else{
     runtime=attachBatteryRuntime({
         pause,togglePause:()=>{if(!session||session.ended)return;if(session.pausedAt==null)pause();else{session.resume();taskLayout?.battery(session,item);for(const e of $('battery-answer').elements)e.disabled=locked;syncDisplayAids();$('battery-feedback').textContent='再開しました。';updateStatusPill();}runtime.save(false);},
         capture:()=>session?V3Checkpoints.battery(session,{layout:taskLayout?.snapshot(),aids:C.clone(aids),spatialOffset,spatialCamera:session.condition.spatialDisplay==='world-2'?spatialCamera.snapshot():null,pending,locked,itemId:item?.id,pose:{...pose.snapshot(),undoStack:pose.undoStack,redoStack:pose.redoStack},rollLog,choice,numeric:Object.fromEntries([...$('numeric-answer').querySelectorAll('input')].map(e=>[e.name,e.value])),cellChoice:$('battery-choice').value,observers:renderers.map(v=>v.observer.snapshot())},seed):null,
@@ -169,7 +230,8 @@
         restore:data=>{const restored=V3Checkpoints.restoreBattery(data);session=restored.session;seed=restored.seed;const ui=restored.ui;const baseAids=defaultAids(session.condition.spatialDisplay==='world-2');aids=!aidsLocked()&&ui.aids?{...baseAids,...C.clone(ui.aids)}:baseAids;committedAids={...aids};taskLayout?.restore(ui.layout);$('battery-setup').hidden=true;$('battery-results').hidden=true;if(session.ended){finish();return;}load();if(!ui.pending){if(item.id!==ui.itemId)throw Error('編集対象の問題が一致しません。');if(inWorld()){spatialCamera.restore(ui.spatialCamera);cameraControls?.refresh();}spatialOffset=ui.spatialOffset||0;$('spatial-offset').value=String(spatialOffset);$('spatial-offset-value').textContent=spatialOffset.toFixed(1);pose.matrix=ui.pose.matrix.slice();pose.operations=C.clone(ui.pose.operations);pose.undoStack=C.clone(ui.pose.undoStack||[]);pose.redoStack=C.clone(ui.pose.redoStack||[]);if(die){for(const dir of ui.rollLog)die.roll(dir);rollLog=ui.rollLog.slice();}choice=ui.choice;for(const [name,value]of Object.entries(ui.numeric))if($('battery-answer').elements[name])$('battery-answer').elements[name].value=value;$('battery-choice').value=ui.cellChoice;ui.observers.forEach((state,i)=>renderers[i]?.observer.restore(state));if(choice!=null)$('candidate-views').children[choice]?.classList.add('selected');updateCurrent();}session.record('checkpoint_resumed',{offlineSeconds:restored.offlineSeconds,taskLayoutVersion:V3TaskLayout.VERSION});pause('checkpoint-resume');dirty=true;},
     });
     taskLayout=new V3TaskLayout.Layout('battery',runtime);if(flow.active){flow.bindRuntime(runtime);await runtime.readyPromise;if(!runtime.blocked&&!runtime.saved&&!runtime.committed)runtime.startButton.click();}
-    window.addEventListener('blur',()=>{cameraControls?.release();if(session&&!session.ended)record('window_focus_lost',{hidden:document.hidden});});window.addEventListener('focus',()=>{if(session&&!session.ended)record('window_focus_returned');});document.addEventListener('visibilitychange',()=>{if(document.hidden){pause('hidden');runtime.save(false);}});
+    }
+    window.addEventListener('blur',()=>{cameraControls?.release();if(session&&!session.ended)record('window_focus_lost',{hidden:document.hidden});});window.addEventListener('focus',()=>{if(session&&!session.ended)record('window_focus_returned');});document.addEventListener('visibilitychange',()=>{if(document.hidden&&runtime){pause('hidden');runtime.save(false);}});
     window.getBatteryDiagnostics=()=>session?{version:B.VERSION,kind:session.condition.kind,split:session.condition.split,index:session.index,count:session.items.length,ended:session.ended,paused:session.pausedAt!=null,locked,aidsLocked:aidsLocked(),displaySettings:item&&!session.ended?displaySettings():null,avatarVisible:renderers[0]?.lastCamera?.avatarVisible??false,result:session.ended?session.result():null,spatialDisplay:session.condition.spatialDisplay,spatialOffset,outerObservation:renderers[0]?.observer.snapshot()||null,spatialCamera:inWorld()?spatialCamera.snapshot():null,viewCount:views.length,rendered:views.every(v=>!!v.v.lastCamera)}:null;
     let lastFrame=null;
     function animate(now){const dt=lastFrame==null?0:(now-lastFrame)/1000;lastFrame=now;if(cameraControls?.step(dt))dirty=true;if(dirty&&item&&renderers.length){try{const s=displaySettings(),p=inWorld()?spatialCamera:visual()?G.spatialPlayer(spatialOffset):G.player(item.offset||0);for(const view of views)view.v.render(Object.assign(view.world,{objectStimulus:view.object()}),p,s);updateOverlay(p,s);dirty=false;}catch(e){$('battery-error').textContent=e.message;}}requestAnimationFrame(animate);}requestAnimationFrame(animate);

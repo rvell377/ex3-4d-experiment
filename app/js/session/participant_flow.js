@@ -1,6 +1,7 @@
 (function(root,factory){const node=typeof module==='object'&&module.exports;const api=factory(node?require('./operations.js'):root.V3Operations,node?require('../tutorial/tutorial.js'):root.V3Tutorial,node?require('../tutorial/response_course.js'):root.V3ResponseCourse);if(node)module.exports=api;else root.V3ParticipantFlow=api;})(globalThis,function(O,T,R){
     'use strict';const VERSION='participant-flow-1',TRAINING='participant-training-1';
     const identity=run=>JSON.stringify([run.id,run.participant,run.createdAt]);
+    const guided = run => run?.protocol?.coverage === 'lite-spatial-navigation-subset' && run.publicGuide?.version === 1 && run.training?.source !== 'operator-exception';
     const trainingKey=run=>O.KEY+'.participant-training.'+encodeURIComponent(run.id)+'.'+encodeURIComponent(run.participant);
     const responseKey=run=>R.key(run.participant)+'.run.'+encodeURIComponent(run.id);
     function profiles(run){const modes=[...new Set(run.trials.map(t=>t.mode))],out=[];for(const mode of modes){const trials=run.trials.filter(t=>t.type==='l6'&&t.mode===mode);for(const t of trials.length?trials:[{mode,variant:'A',style:'continuous'}]){const p={mode,variant:t.variant,style:t.style};if(!out.some(x=>JSON.stringify(x)===JSON.stringify(p)))out.push(p);}}return out;}
@@ -15,11 +16,11 @@
         return {source:'participant-guided-20',version:T.VERSION,flowVersion:VERSION,participant:run.participant,runId:run.id,identity:identity(run),at:Date.now(),ledger:t.ledger,profiles:profiles(run),trainingKey:trainingKey(run),historyHash:O.hash(JSON.stringify(t.history)),responsePractice:needsResponse(run)?{version:response.version,responseVersion:response.responseVersion,key:responseKey(run),completed:response.completed,historyHash:O.hash(JSON.stringify(response.history))}:null};
     }
     function decision(run,record=null,response=null){if(!run)return {stage:'unprepared'};O.validateProtocol(run);if(!run.participantFlow||run.participantFlow.version!==VERSION||run.participantFlow.identity!==identity(run))return {stage:'introduction'};
-        if(!run.training){record=record||fresh(run);const practice=nextPractice(run,record);if(practice)return {stage:'tutorial',...practice};if(!responseFinished(run,response))return {stage:'response'};evidence(run,record,response);return {stage:'training-ready'};}
+        if(!run.training){record=record||fresh(run);const practice=nextPractice(run,record);if(practice)return {stage:'tutorial',...practice};if(guided(run)&&!run.publicGuide.positionComplete)return {stage:'position-example',mode:run.trials[0].mode};if(!responseFinished(run,response))return {stage:'response'};evidence(run,record,response);return {stage:'training-ready'};}
         if(run.training.source==='participant-guided-20'&&(run.training.identity!==identity(run)||run.training.version!==T.VERSION||!profiles(run).every(p=>run.training.profiles?.some(x=>JSON.stringify(x)===JSON.stringify(p)))))throw Error('確認済みの練習と現在の条件が一致しません。実験者に確認してください。');
         const review=O.reviewDue(run);if(review)return {stage:'review',review};const trial=O.next(run);if(trial)return {stage:'trial',trial};if(run.trials.some(t=>!run.results[t.id]))throw Error('次の課題を決定できません。');return {stage:'done'};
     }
     function link(file,run,extra={}){return file+'?'+new URLSearchParams({flow:run.id,...extra}).toString();}
-    function route(run,state){if(state.stage==='tutorial')return link('index.html',run);if(state.stage==='response')return link('response_practice.html',run);if(state.stage==='trial')return link(state.trial.type==='l6'?'l6.html':'battery.html',run,{run:run.id,trial:state.trial.id});return link('participant.html',run);}
-    return {VERSION,TRAINING,identity,trainingKey,responseKey,profiles,fresh,validate,nextPractice,needsResponse,responseFinished,evidence,decision,link,route};
+    function route(run,state){if(state.stage==='tutorial')return link('index.html',run);if(state.stage==='position-example')return link('battery.html',run,{example:'position'});if(state.stage==='response')return link('response_practice.html',run);if(state.stage==='trial')return link(state.trial.type==='l6'?'l6.html':'battery.html',run,{run:run.id,trial:state.trial.id});return link('participant.html',run);}
+    return {VERSION,TRAINING,identity,guided,trainingKey,responseKey,profiles,fresh,validate,nextPractice,needsResponse,responseFinished,evidence,decision,link,route};
 });

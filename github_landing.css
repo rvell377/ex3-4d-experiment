@@ -183,6 +183,10 @@ a { color: var(--accent); }
   gap: 14px;
 }
 
+.field[hidden] {
+  display: none;
+}
+
 .field {
   display: grid;
   gap: 6px;

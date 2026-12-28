@@ -43,8 +43,8 @@
       <div class="step-item">
         <span class="step-num">1</span>
         <div>
-          <h3>コースを選んで開始</h3>
-          <p>下の「練習からスタート」を押すだけで準備完了。面倒な事前設定は不要です。</p>
+          <h3>ガイド付き体験を始める</h3>
+          <p>下のフォームで同意すると、練習から順に進めます。</p>
         </div>
       </div>
       <div class="step-item">
@@ -69,9 +69,9 @@
           <span class="badge badge--rec">初見おすすめ</span>
           <span class="badge">ガイド付き</span>
         </div>
-        <h2>コース A：練習から順番に体験する</h2>
+        <h2>コース A：ガイド付き4D体験</h2>
         <p class="card-desc">
-          操作練習 → 回答練習 → 空間課題（L1〜L5・L6）まで、画面の案内に従って順番に進みます。
+          4次元の空間を歩いたあと、見本で目印の読み方を練習します。投影と断面の2つの見え方で、目印の位置・距離・角度を答え、島を探索します。
           途中で閉じても、同じブラウザーならこのページから続きを再開できます。
         </p>
 
@@ -81,24 +81,27 @@
             <input id="qs-code" type="text" maxlength="60" placeholder="例：guest-01（本名は入力しないでください）" autocomplete="off">
           </label>
 
-          <div class="field-row">
-            <label class="field">
-              <span>コース（ボリューム）</span>
-              <select id="qs-count">
-                <option value="lite" selected>初見ライト版（空間L1〜L3＋島探索L6・10試行・約15〜20分）</option>
-                <option value="1">1問フル版（L1〜L6すべて・18試行・約25〜40分）</option>
-                <option value="2">標準2問フル版（L1〜L6すべて・18試行・約40〜60分）</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>最初の表示方式</span>
-              <select id="qs-order">
-                <option value="random" selected>自動ランダム（推奨）</option>
-                <option value="projection">投影法から始める</option>
-                <option value="slice">スライス法から始める</option>
-              </select>
-            </label>
-          </div>
+          <details>
+            <summary>体験の範囲を変更</summary>
+            <div class="field-row">
+              <label class="field">
+                <span>体験の範囲</span>
+                <select id="qs-count">
+                  <option value="lite" selected>ガイド付き体験（位置・距離・角度と島探索／10試行）</option>
+                  <option value="1">1問フル版（L1〜L6すべて・18試行・約25〜40分）</option>
+                  <option value="2">標準2問フル版（L1〜L6すべて・18試行・約40〜60分）</option>
+                </select>
+              </label>
+              <label class="field" id="qs-order-field" hidden>
+                <span>最初の表示方式</span>
+                <select id="qs-order">
+                  <option value="random" selected>自動ランダム（推奨）</option>
+                  <option value="projection">投影法から始める</option>
+                  <option value="slice">スライス法から始める</option>
+                </select>
+              </label>
+            </div>
+          </details>
 
           <fieldset class="consent-box">
             <legend>利用規約・データの扱いへの同意（必須）</legend>
@@ -123,7 +126,7 @@
           </fieldset>
 
           <div class="action-row">
-            <button id="qs-start" type="submit" class="btn btn--primary btn--large">同意して練習からスタートする</button>
+            <button id="qs-start" type="submit" class="btn btn--primary btn--large">同意して体験を始める</button>
           </div>
           <p id="qs-status" class="status-msg" role="status"></p>
         </form>

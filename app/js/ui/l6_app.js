@@ -102,6 +102,33 @@
     }
     function input(){return {right:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),forward:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),extra:Number(keys.has('KeyE'))-Number(keys.has('KeyQ')),jump:keys.has('Space')};}
     function visit(){if(!active()||paused||transition)return;safe(()=>{const ids=session.confirm();$('task-status').textContent=ids.length?ids.map(id=>session.landmark(id).name).join('、')+'を確認しました。':'確認できる目印の近くまで歩いてください。';});}
+    const guided=V3ParticipantFlow.guided(flow.run);
+    let directionExample,directionHelp;
+    if(guided){
+        directionExample=document.createElement('details');
+        directionExample.hidden=true;
+        directionExample.open=true;
+        const exampleText=document.createElement('summary');
+        exampleText.textContent='見えている目印を指す見本';
+        const instruction=document.createElement('p');
+        instruction.textContent='矢印は自分の答えを表します。右側の橙の目印へ矢印を向けてみましょう。「左右の方位」を右へ動かす方法でも試せます。';
+        const host=document.createElement('div');
+        const feedback=document.createElement('p');
+        feedback.setAttribute('role','status');
+        directionExample.append(exampleText,instruction,host,feedback);
+        $('task-text').after(directionExample);
+        const widget=new V3SpatialUI.Widget(host,'direction',()=>{
+            const v=V3Spatial.direction(widget.model.reference,widget.model.value);
+            feedback.textContent=v.x>Math.cos(Math.PI/12)
+                ?'目印を指せました。「方向の課題を始める」で、島の目印を思い出して答えます。'
+                :'橙の目印に向けて、矢印の左右の向きを調整してください。';
+        });
+        widget.showExampleTarget();
+        directionHelp=document.createElement('p');
+        directionHelp.hidden=true;
+        directionHelp.textContent='矢印はあなたの回答です。今いる地点から、表示された名前の目印があると思う方に向けます。方向を決めたら回答を確定してください。';
+        $('direction-handle').before(directionHelp);
+    }
     function sync(){
         outerControls.refresh();if(!session)return;const state=session.publicState(),phase=state.phase,p=state.policy,d=descriptions[phase];
         $('setup').hidden=true;$('task').hidden=false;$('l6-progress').textContent=d[0];$('task-title').textContent=d[1];$('task-text').textContent=d[2];if(['revisit-brief','revisit'].includes(phase)){$('task-title').textContent=session.landmark(state.revisitStart).name+' → '+session.landmark(state.revisitTarget).name;$('task-text').textContent=phase==='revisit-brief'?session.landmark(state.revisitStart).name+'から'+session.landmark(state.revisitTarget).name+'へ。開始すると出発地点へ移ります。目標まで歩き、近くで確認してください。未完了でも次へ進めます。':'目標へ歩いて戻り、近くで確認してください。救済は到達と別に記録します。';}if(phase==='direction-brief'){$('task-title').textContent=session.landmark(state.directionOriginId).name+'で方向を答える';$('task-text').textContent='再訪の成否にかかわらず、次の観察地点へ移ります。身体位置を固定して離れた目印への方向を回答します。';}
@@ -109,6 +136,20 @@
         $('l6-next').hidden=!['explore','revisit-brief','direction-brief','localize-brief'].includes(phase);$('l6-next').disabled=paused||transition||phase==='explore'&&state.visited.length<state.required;$('l6-next').textContent=phase==='explore'?'探索を終了して再訪へ':'この課題を開始する';
         $('l6-unfinished').hidden=phase!=='revisit';$('l6-toggle').hidden=phase!=='repair';$('l6-toggle').textContent=state.editing?'探索へ戻る':'地図編集へ';$('l6-confirm-map').hidden=!p.mapEditable;
         $('l6-confirm-map').textContent=phase==='memory'?'記憶地図を確定する（未配置も保存）':'修正地図を確定する（未配置も保存）';
+        if(guided){
+            directionExample.hidden=phase!=='direction-brief'||!spatial();
+            directionHelp.hidden=phase!=='direction'||!spatial();
+            if(phase==='direction-brief'){
+                $('task-text').textContent='次の地点では、ここまでに見た目印を思い出し、その方向を答えます。開始すると身体の位置が固定されます。';
+                $('l6-next').textContent='方向の課題を始める';
+            }
+            if(phase==='memory'){
+                $('task-text').textContent+=' たとえば、入口から階段を通って窓まで歩いたときは、地図に3つの点を置き、実際に通った入口―階段と階段―窓をつなぎます。';
+            }
+            if(phase==='localize-brief'){
+                $('task-text').textContent+=' たとえば、2つの目印の中ほどにいると思ったら、その間を地図上で選びます。';
+            }
+        }
         for(const id of ['l6-next','l6-unfinished','l6-toggle','l6-confirm-map'])if(paused||transition)$(id).disabled=true;else if(id!=='l6-next')$(id).disabled=false;
         $('l6-pause').disabled=!active()||transition;$('l6-pause').textContent=paused?'再開する':'一時停止';$('l6-abort').disabled=!active()||transition;
         $('l6-visit').disabled=paused||!p.canWalk||transition;$('l6-recover').disabled=paused||!p.canWalk||transition;

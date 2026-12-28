@@ -180,6 +180,14 @@
     }
   };
 
+  const syncCourse = () => {
+    const guided = $('qs-count').value === 'lite';
+    $('qs-order-field').hidden = guided;
+    $('qs-order').disabled = guided;
+  };
+  $('qs-count').addEventListener('change', syncCourse);
+  syncCourse();
+
   $('quickstart-form').onsubmit = async e => {
     e.preventDefault();
     const btn = $('qs-start');
@@ -200,7 +208,7 @@
       const courseValue = $('qs-count').value;
       const isLite = courseValue === 'lite';
       const count = courseValue === '2' ? 2 : 1;
-      const order = $('qs-order').value;
+      const order = isLite ? 'random' : $('qs-order').value;
       const cell = chooseCell(order);
       const allocationWave = Math.floor(Math.random() * 6);
       const devicePerformance = await collectDevicePerformance();
@@ -233,6 +241,7 @@
           .filter(t => t.type === 'l6' || ['position', 'distance', 'angle'].includes(t.kind))
           .map((t, idx) => ({ ...t, id: 'trial-' + idx }));
         run.protocol.coverage = 'lite-spatial-navigation-subset';
+        run.publicGuide = { version: 1 };
         run.protocol.omittedSeries = ['rotation', 'image', 'cells', 'fold', 'roll-predict', 'roll-reproduce'];
       }
       run.consent = {
@@ -249,16 +258,6 @@
       };
       run.devicePerformance = devicePerformance;
       run.submissions = [];
-      const isAdminSkip = code === '00000';
-      if (isAdminSkip) {
-        run.isAdminTest = true;
-        run.training = {
-          source: 'operator-exception',
-          reason: 'admin-code-00000',
-          skipped: ['操作チュートリアル', '課題別回答練習'],
-          at: Date.now()
-        };
-      }
       O.event(run, 'created', {
         cell: run.cell,
         islandPool: run.islandPool,
@@ -266,12 +265,8 @@
         courseMode: isLite ? 'lite' : 'full-' + count,
         orderPreference: order,
         termsVersion: cfg.termsVersion,
-        consentToSubmit,
-        adminSkip: isAdminSkip
+        consentToSubmit
       });
-      if (isAdminSkip) {
-        O.event(run, 'deviation_training_override', run.training);
-      }
       O.validateProtocol(run);
       await freshStore.save(run);
 
