@@ -90,16 +90,33 @@
         const t = Math.max(0, Math.min(1, (distance - settings.fadeStart) / (settings.far - settings.fadeStart)));
         return 1 - t * t * (3 - 2 * t);
     }
-    function boxCorners(box) { return Array.from({ length: 16 }, (_, mask) => Object.fromEntries(C.AXES.map((k, i) => [k, box[mask & (1 << i) ? 'max' : 'min'][k]]))); }
+    function boxCorners({min,max}) {
+        const corners = [];
+        for (let i=0;i<16;i++) corners.push(C.vec(i&1?max.x:min.x, i&2?max.y:min.y,
+                                                    i&4?max.z:min.z, i&8?max.w:min.w));
+        return corners;
+    }
+    const edgeIndices = [], faceIndices = [];
+    for (let i=0;i<16;i++) for (let a=1;a<=8;a*=2) {
+        if (i&a) continue;
+        edgeIndices.push([i,i|a]);
+    }
+    for (let a=1;a<=8;a*=2) for (let b=a*2;b<=8;b*=2) {
+        for (let i=0;i<16;i++) if (!(i&(a|b))) faceIndices.push([i,i|a,i|a|b,i|b]);
+    }
     function projectionGeometry(box, camera, settings) {
         const corners = boxCorners(box), triangles = [], edges = [];
-        for (let i = 0; i < 16; i++) for (let axis = 0; axis < 4; axis++) if (!(i & (1 << axis))) {
-            const edge = clipEdge(corners[i], corners[i | (1 << axis)], camera, settings.near4D); if (edge) edges.push(edge);
+        const depths = corners.map(p=>coordinates(p,camera).n - settings.near4D);
+        if (Math.max(...depths)<-1e-9) return {triangles,edges};
+        const inside = Math.min(...depths)>=0;
+        for (const [i,j] of edgeIndices) {
+            const edge = inside ? [corners[i],corners[j]] : clipEdge(corners[i],corners[j],camera,settings.near4D);
+            if (edge) edges.push(edge);
         }
         // The 24 square two-faces of a 4D box, clipped before perspective division.
-        for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) for (let mask = 0; mask < 16; mask++) {
-            if (mask & ((1 << a) | (1 << b))) continue;
-            const polygon = clipPolygon([corners[mask], corners[mask | (1 << a)], corners[mask | (1 << a) | (1 << b)], corners[mask | (1 << b)]], camera, settings.near4D);
+        for (const [first,second,third,fourth] of faceIndices) {
+            const face = [corners[first],corners[second],corners[third],corners[fourth]];
+            const polygon = inside ? face : clipPolygon(face,camera,settings.near4D);
             for (let i = 1; i + 1 < polygon.length; i++) triangles.push([polygon[0], polygon[i], polygon[i + 1]]);
         }
         return { triangles, edges };

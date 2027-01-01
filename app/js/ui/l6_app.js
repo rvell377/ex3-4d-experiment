@@ -202,7 +202,8 @@
     $('l6-view-distance').oninput=()=>applyDistance(false);$('l6-view-distance').onchange=()=>applyDistance(true);
     $('l6-observer').onchange=()=>{if(!outerControls.enabled())return;stop();viewport.setObservationPreset($('l6-observer').value);player?.emit('l6_observer_changed',viewport.observer.snapshot());};
     $('l6-reset').onclick=()=>{if(outerControls.enabled()){stop();if(player.resetFrame())player.emit('l6_frame_reset');}};
-    const zoom=delta=>{if(outerControls.enabled()){viewport.zoomDisplay(delta);player.emit('l6_observer_changed',viewport.observer.snapshot());}};
+    let zoomUntil = 0;
+    const zoom=delta=>{if(outerControls.enabled()){zoomUntil=performance.now()+150;viewport.zoomDisplay(delta);player.emit('l6_observer_changed',viewport.observer.snapshot());}};
     const outerControls=new V3ObservationControls.Controls({host:$('l6-outer-controls'),viewport:()=>viewport,enabled:()=>!!viewport&&active()&&!paused&&!transition&&!document.hidden&&session.policy().canLook,release:stop,zoomIn:$('l6-zoom-in'),zoomOut:$('l6-zoom-out'),change:(reason,data)=>{player?.emit(reason==='target'?'observation_input_changed':'l6_observer_changed',{reason,...data,observation:viewport.observer.snapshot()});updateStatusHud();runtime?.save(false);}});
     canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY);},{passive:false});
     $('l6-pause').onclick=()=>{if(!active()||transition)return;paused=!paused;stop();session.emit(paused?'paused':'resumed');sync();runtime?.save(false);};
@@ -228,8 +229,11 @@
         if(active()&&!paused&&!transition&&!document.hidden){clock.advance(elapsed,dt=>{if(session.policy().canWalk)player.step(dt,input(),!focused);else{player.time+=dt;player.restTime+=dt;player.velocity=C.vec();}});}else clock.reset();
         if(active()){
             const p=session.policy();applyEffectiveAids(p.far);
-            $('l6-contact').hidden=!settings.contact;$('l6-contact').textContent=(player.grounded?'● 接地':'○ 空中')+(player.contacts.some(c=>c.axis!=='y')?' / 壁に接触':'');
-            if((p.canWalk||p.canLook)&&!transition){try{viewport.render(world,player,settings,!paused&&(keys.size>0||Boolean(drag)));const kind=viewport.observer.state.kind;$('l6-observer').value=['overview','front','walk'].includes(kind)?kind:'custom';if(player.time>=nextPose){nextPose=player.time+.2;session.emit('pose',{phase:session.phase,position:player.position,physicalDistance:player.distance,teleportDistance:player.teleportDistance,frame:player.frame.snapshot(),display:C.clone(settings),observation:viewport.observer.snapshot(),camera:viewport.snapshot().settings});}}catch(error){$('l6-error').textContent=error.message;paused=true;}}
+            const contact=$('l6-contact');
+            if(contact.hidden===settings.contact)contact.hidden=!settings.contact;
+            const contactText=(player.grounded?'● 接地':'○ 空中')+(player.contacts.some(c=>c.axis!=='y')?' / 壁に接触':'');
+            if(settings.contact && contact.textContent!==contactText)contact.textContent=contactText;
+            if((p.canWalk||p.canLook)&&!transition){try{viewport.render(world,player,settings,!paused&&(keys.size>0||Boolean(drag)||now<zoomUntil));const kind=viewport.observer.state.kind;$('l6-observer').value=['overview','front','walk'].includes(kind)?kind:'custom';if(player.time>=nextPose){nextPose=player.time+.2;session.emit('pose',{phase:session.phase,position:player.position,physicalDistance:player.distance,teleportDistance:player.teleportDistance,frame:player.frame.snapshot(),display:C.clone(settings),observation:viewport.observer.snapshot(),camera:viewport.snapshot().settings});}}catch(error){$('l6-error').textContent=error.message;paused=true;}}
         }
         requestAnimationFrame(animate);
     }

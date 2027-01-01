@@ -4,7 +4,7 @@
     const MAX_BOXES = 64;
     const TASK_PIXEL_BUDGET = 360000;
     const SOFTWARE_PIXEL_BUDGET = 120000;
-    const SOFTWARE_MOVING_PIXEL_BUDGET = 40000;
+    const MIN_MOVING_PIXELS = 40000;
     const skyVertexShader = `
         varying vec3 vDir;
         void main() {
@@ -59,6 +59,10 @@
         uniform vec4 boxesMax[${limit}];
         uniform int boxCount;
         uniform bool useOcclusion;
+        uniform bool testGrid;
+        uniform vec4 gridMin;
+        uniform vec4 gridMax;
+        uniform vec3 gridSpacing;
         uniform bool useDepthColor;
         uniform float fadeStart;
         uniform float farDistance;
@@ -89,6 +93,22 @@
                 vec4 direction = end - start;
                 bvec4 parallel = lessThan(abs(direction), vec4(0.000001));
                 vec4 inverseDirection = 1.0 / mix(direction, vec4(1.0), vec4(parallel));
+                if (testGrid) {
+                    // Only one strip per axis can intersect the ray within the thin grid slab.
+                    float t = (0.5 * (gridMin.y + gridMax.y) - start.y) * inverseDirection.y;
+                    vec2 hit = start.xz + direction.xz * t;
+                    vec2 center = clamp(floor(hit / gridSpacing.x + 0.5) * gridSpacing.x,
+                                        -gridSpacing.y, gridSpacing.y);
+                    vec4 lo = gridMin, hi = gridMax;
+                    lo.x = center.x - gridSpacing.z;
+                    hi.x = center.x + gridSpacing.z;
+                    if (blocked(start,inverseDirection,parallel,lo,hi)) discard;
+                    lo = gridMin;
+                    hi = gridMax;
+                    lo.z = center.y - gridSpacing.z;
+                    hi.z = center.y + gridSpacing.z;
+                    if (blocked(start,inverseDirection,parallel,lo,hi)) discard;
+                }
                 // Reject boxes outside the segment bounds before the slab test.
                 vec4 segmentMin = min(start,end) - vec4(0.00001);
                 vec4 segmentMax = max(start,end) + vec4(0.00001);
@@ -122,23 +142,58 @@
             } else gl_FragColor = vec4(color, opacity * fade);
         }`;
     const vector = p => new T.Vector4(p.x, p.y, p.z, p.w);
+    // At each t, rays to a box span [eye + t*(min-eye), eye + t*(max-eye)].
+    // Intersect the possible t intervals conservatively before testing individual pixels.
+    function canBlock(eye, target, obstacle) {
+        let enter = 0, leave = 1;
+        for (const axis of C.AXES) {
+            const start = eye[axis];
+            const low = obstacle.min[axis] - 0.0001, high = obstacle.max[axis] + 0.0001;
+            const a = target.min[axis] - start, b = target.max[axis] - start;
+            if (start < low) {
+                if (b <= 0) return false;
+                enter = Math.max(enter, (low - start) / b);
+            } else if (b < 0) leave = Math.min(leave, (low - start) / b);
+            if (start > high) {
+                if (a >= 0) return false;
+                enter = Math.max(enter, (high - start) / a);
+            } else if (a > 0) leave = Math.min(leave, (high - start) / a);
+            if (enter > leave) return false;
+        }
+        return true;
+    }
+    function gridIndex(boxes, eye) {
+        const grid = window.V3ObjectGeometry.spatialGrid(boxes);
+        if (!grid) return null;
+        const {min,max,step,radius,half} = grid;
+        // Bound the horizontal drift from the slab midpoint for every possible hit.
+        const distance = Math.max(min.y - eye.y, eye.y - max.y);
+        const span = Math.max(Math.abs(eye.x-min.x),Math.abs(eye.x-max.x),
+                              Math.abs(eye.z-min.z),Math.abs(eye.z-max.z));
+        if (distance <= .001 || span * (max.y-min.y) / (2*distance) + half >= step/2 - .001) return null;
+        return {min, max, spacing: new T.Vector3(step,radius,half)};
+    }
     function taskPixelBudget(gl) {
         const debug = gl.getExtension('WEBGL_debug_renderer_info');
         const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-        return /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(renderer)
+        const constrained = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+        return constrained || /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(renderer)
             ? SOFTWARE_PIXEL_BUDGET : TASK_PIXEL_BUDGET;
     }
     class Viewport4D {
         constructor(canvas, { task = false } = {}) {
             this.canvas = canvas; this.renderer = new T.WebGLRenderer({ canvas, antialias: !task, alpha: false, preserveDrawingBuffer: true });
             this.pixelBudget = task ? taskPixelBudget(this.renderer.getContext()) : Infinity;
+            this.movingBudget = this.pixelBudget === SOFTWARE_PIXEL_BUDGET ? MIN_MOVING_PIXELS : this.pixelBudget;
+            this.slowFrames = 0;
+            this.lastMotion = 0;
             this.onContextRestored=()=>{this.lastDrawKey='';};canvas.addEventListener('webglcontextrestored',this.onContextRestored);
             this.renderer.setClearColor('#101c2d'); this.scene = new T.Scene();
             this.skyDome = new T.Mesh(new T.SphereGeometry(50, 24, 16), new T.ShaderMaterial({ vertexShader: skyVertexShader, fragmentShader: skyFragmentShader, side: T.BackSide, depthWrite: false, depthTest: false }));
             this.skyDome.frustumCulled = false; this.skyDome.renderOrder = -1000; this.scene.add(this.skyDome);
             this.camera = new T.PerspectiveCamera(72, 1, .075, 180);
             this.boxCapacity=24;this.pool = new Map(); this.observer=new O.Observation(); this.lastKey = ''; this.lastDrawKey = '';
-            this.stats = { optimizationVersion:'plane-cache-2', buildMs: 0, drawMs: 0, candidates: 0, culled: 0, triangles: 0, geometryBuilds: 0, drawFrames: 0, skippedDraws: 0, bufferAllocations: 0 };
+            this.stats = { optimizationVersion:'grid-slice-3', buildMs: 0, drawMs: 0, candidates: 0, culled: 0, triangles: 0, geometryBuilds: 0, drawFrames: 0, skippedDraws: 0, bufferAllocations: 0 };
             this.anchorGroup=new T.Group();this.scene.add(this.anchorGroup);
             const anchorGeometry=new T.BufferGeometry();anchorGeometry.setAttribute('position',new T.Float32BufferAttribute(new Array(18).fill(0),3));anchorGeometry.setAttribute('color',new T.Float32BufferAttribute([1,1,1,1,1,1,1,.85,.3,1,.85,.3,.65,.85,1,.65,.85,1],3));
             this.anchorLines=new T.LineSegments(anchorGeometry,new T.LineBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false}));this.anchorLines.renderOrder=9;this.anchorGroup.add(this.anchorLines);
@@ -153,6 +208,7 @@
                 solidSlice: { value: false }, sliceLight: { value: new T.Vector3() },clipImage:{value:false},imageMin:{value:new T.Vector3()},imageMax:{value:new T.Vector3()},
                 rayTransform:{value:new T.Matrix4()},rayPivot:{value:new T.Vector4()},eye4D: { value: new T.Vector4() }, player4D: { value: new T.Vector4() }, depthAxis: { value: new T.Vector4() },
                 boxesMin: { value: Array.from({ length: this.boxCapacity }, () => new T.Vector4()) }, boxesMax: { value: Array.from({ length: this.boxCapacity }, () => new T.Vector4()) },
+                testGrid:{value:false},gridMin:{value:new T.Vector4()},gridMax:{value:new T.Vector4()},gridSpacing:{value:new T.Vector3()},
                 boxCount: { value: 0 }, useOcclusion: { value: true }, useDepthColor: { value: false }, fadeStart: { value: settings.fadeStart }, farDistance: { value: settings.far }
             }, side: T.DoubleSide, transparent: true, depthTest: settings.mode === 'slice', depthWrite: false });
         }
@@ -165,24 +221,62 @@
             }
             return this.pool.get(id);
         }
-        geometry(data, g = new T.BufferGeometry()) {
-            const count=data.positions.length/3;
-            const attributes=[['position',data.positions,3,0],['sourceOverDepth',data.overDepth,4,0],['inverseDepth',data.inverseDepth,1,0],['screenTint',data.colors,3,1],['surfaceNormal',data.normals,3,0]];
+        prepareGeometry(g, count) {
             // Keep GPU buffers while the active vertex count fits. Grow geometrically.
-            const capacity=Math.max(1,2**Math.ceil(Math.log2(Math.max(1,count))));
-            const grow=attributes.some(([name,,size])=>!g.getAttribute(name)||g.getAttribute(name).array.length<count*size);
-            if(grow){
+            const allocated = g.attributes.position?.count;
+            if (!allocated || allocated < count) {
+                const capacity=Math.max(1,2**Math.ceil(Math.log2(Math.max(1,count))));
                 // Release the old GPU attributes before replacing them on the same geometry.
                 g.dispose();
-                for(const [name,,size] of attributes){const a=new T.BufferAttribute(new Float32Array(capacity*size),size);a.setUsage(T.DynamicDrawUsage);g.setAttribute(name,a);this.stats.bufferAllocations++;}
-            }
-            for(const [name,values,size,fallback] of attributes){
-                const a=g.getAttribute(name),length=count*size;
-                if(values)a.array.set(values);else a.array.fill(fallback,0,length);
-                a.updateRange.offset=0;a.updateRange.count=length;a.needsUpdate=true;
+                for (const [name,size] of [['position',3],['sourceOverDepth',4],['inverseDepth',1],['screenTint',3],['surfaceNormal',3]]) {
+                    const a = new T.BufferAttribute(new Float32Array(capacity*size),size);
+                    if (name === 'screenTint') a.array.fill(1);
+                    a.setUsage(T.DynamicDrawUsage);
+                    g.setAttribute(name,a);
+                    this.stats.bufferAllocations++;
+                }
             }
             g.setDrawRange(0,count);g.boundingSphere=null;g.boundingBox=null;
+            return g.attributes;
+        }
+        geometry(data,g) {
+            const attributes = this.prepareGeometry(g,data.positions.length/3);
+            for (const [name,values] of [['position',data.positions],['sourceOverDepth',data.overDepth],
+                    ['inverseDepth',data.inverseDepth],['screenTint',data.colors],['surfaceNormal',data.normals]]) {
+                if (!values) continue;
+                const attribute = attributes[name];
+                attribute.array.set(values);
+                attribute.updateRange.count = values.length;
+                attribute.needsUpdate = true;
+            }
             return g;
+        }
+        // Write the main view directly into reusable attributes. Only screen
+        // projections need intermediate arrays for clipping and interpolation.
+        writeView(g,primitives,normals,camera,settings) {
+            if (!primitives.length) { g.setDrawRange(0,0); return; }
+            const count = primitives.length*primitives[0].length;
+            const {position,sourceOverDepth,inverseDepth,surfaceNormal} = this.prepareGeometry(g,count);
+            const projection = settings.mode === 'projection';
+            let i = 0;
+            for (let j=0;j<primitives.length;j++) {
+                const primitive = primitives[j];
+                for (let k=0;k<primitive.length;k++) {
+                    const p = primitive[k], q = camera.frame.local(p,camera.eye);
+                    const inv = projection ? 1/Math.max(settings.near4D,q.n) : 1;
+                    const scale = projection ? settings.focal*inv : 1;
+                    position.setXYZ(i,q.r*scale,q.u*scale,-q.f*scale);
+                    sourceOverDepth.setXYZW(i,p.x*inv,p.y*inv,p.z*inv,p.w*inv);
+                    inverseDepth.array[i] = inv;
+                    if (normals) surfaceNormal.array.set(normals[j],3*i);
+                    i++;
+                }
+            }
+            for (const attribute of [position,sourceOverDepth,inverseDepth,surfaceNormal]) {
+                if (attribute === surfaceNormal && !normals) continue;
+                attribute.updateRange.count = count*attribute.itemSize;
+                attribute.needsUpdate = true;
+            }
         }
         updateUniforms(material, camera, settings, boxes, opacity, outline = false) {
             const u = material.uniforms,solid=settings.mode==='slice'&&!outline;
@@ -190,12 +284,18 @@
             u.eye4D.value.copy(vector(camera.occlusionEye||camera.eye)); u.player4D.value.copy(vector(camera.player)); u.depthAxis.value.copy(vector(camera.frame.n));
             // A strict slice is ordinary 3D geometry: opaque surfaces use its depth buffer.
             // Retain ray occlusion for projection and for hidden-line rendering.
-            u.boxCount.value = this.occluderUniforms.count; u.useOcclusion.value = settings.occlusion && !solid && !(outline && settings.outlineXray); u.useDepthColor.value = settings.depthColor;
+            u.boxCount.value = boxes.count; u.useOcclusion.value = settings.occlusion && !solid && !(outline && settings.outlineXray); u.useDepthColor.value = settings.depthColor;
             u.fadeStart.value = settings.fadeStart; u.farDistance.value = settings.far; u.opacity.value = opacity;
             u.solidSlice.value=solid;
             const light=C.vec(-.35,.8,-.48,-.3);
             u.sliceLight.value.set(C.dot(light,camera.frame.r),C.dot(light,camera.frame.u),-C.dot(light,camera.frame.f));
-            u.boxesMin.value=this.occluderUniforms.min;u.boxesMax.value=this.occluderUniforms.max;
+            u.boxesMin.value=boxes.min;u.boxesMax.value=boxes.max;
+            u.testGrid.value=!!boxes.grid;
+            if (boxes.grid) {
+                u.gridMin.value.copy(boxes.grid.min);
+                u.gridMax.value.copy(boxes.grid.max);
+                u.gridSpacing.value.copy(boxes.grid.spacing);
+            }
             // Projection overlap is not a 4D occluder. Slice rays also use the same 4D test.
             material.transparent=!solid;material.depthTest=settings.mode==='slice'&&!(outline&&settings.outlineXray);material.depthWrite=solid;
             material.polygonOffset=solid;material.polygonOffsetFactor=1;material.polygonOffsetUnits=1;
@@ -210,9 +310,36 @@
             this.stats.candidates = boxes.length; this.stats.culled = world.solids.length - boxes.length; this.stats.triangles = 0; this.stats.detailObjects = 0; this.stats.silhouetteObjects = 0;
             const renderables = boxes.map(box => ({ ...box, landmark: false }));
             if(world.objectStimulus){if(world.objectStimulus.boxes.length>MAX_BOXES)throw Error('Object occlusion limit');renderables.push(...window.V3ObjectGeometry.build(world.objectStimulus,camera,settings));occluders=world.objectStimulus.boxes;}
-            // Every material uses the same occluders. Build the uniform arrays once.
-            this.occluderUniforms={count:occluders.length,min:Array.from({length:this.boxCapacity},(_,i)=>vector(occluders[i]?.min||C.vec())),max:Array.from({length:this.boxCapacity},(_,i)=>vector(occluders[i]?.max||C.vec()))};
-            const sliceSurfaces=settings.mode==='slice'?S.build(boxes,camera):null;
+            const stimulus = world.objectStimulus;
+            const worldSpace = !stimulus || (C.AXES.every(k => stimulus.pivot[k] === 0) &&
+                stimulus.matrix.every((v,i) => v === (i%5 === 0 ? 1 : 0)));
+            const filterRays = worldSpace && settings.mode === 'projection' && settings.occlusion;
+            const grid = filterRays && stimulus ? gridIndex(occluders,camera.eye) : null;
+            const candidates = grid ? occluders.filter(b => !b.id.startsWith('grid-')) : occluders;
+            const empty = new T.Vector4();
+            const bounds = candidates.map(b => ({box:b,min:vector(b.min),max:vector(b.max)}));
+            const rayList = target => {
+                const min = new Array(this.boxCapacity).fill(empty), max = new Array(this.boxCapacity).fill(empty);
+                let count = 0;
+                for (const b of bounds) {
+                    if (target && !canBlock(camera.eye,target,b.box)) continue;
+                    min[count] = b.min;
+                    max[count++] = b.max;
+                }
+                return {count,min,max,grid:grid && (!target || canBlock(camera.eye,target,grid)) ? grid : null};
+            };
+            const allRays = rayList(null);
+            let sliceSurfaces = null;
+            if (settings.mode === 'slice') {
+                // Translation along the same slice changes the view, not its world surfaces.
+                const {r,u,f,n} = camera.frame;
+                const planeKey = JSON.stringify([boxes,r,u,f,n,C.dot(camera.player,n)]);
+                if (this.sliceKey !== planeKey) {
+                    this.sliceMesh = S.build(boxes,camera);
+                    this.sliceKey = planeKey;
+                }
+                sliceSurfaces = this.sliceMesh;
+            }
             this.stats.sliceSurfaces=sliceSurfaces?.stats||null;
             for (const landmark of world.manifest.landmarks) {
                 if(settings.trainingVisibleLandmarks&&!settings.trainingVisibleLandmarks.includes(landmark.id))continue;
@@ -242,10 +369,12 @@
                     screenItems.push({data:packed,edges:D.packGeometry(settings.outlines?geometry.edges:[],camera,settings),color:[color.r,color.g,color.b]});
                 }
                 const entry = this.entry(box.id, box.color, settings);
-                entry.mesh.geometry = this.geometry(settings.mode==='slice'?S.pack(geometry,camera,settings):D.packGeometry(detailed ? geometry.triangles : [], camera, settings),entry.mesh.geometry);
-                entry.lines.geometry = this.geometry(D.packGeometry(geometry.edges, camera, settings),entry.lines.geometry);
-                this.updateUniforms(entry.mesh.material, camera, drawSettings, occluders, (box.guide ? .95 : emphasis ? .65 : box.avatar ? .4 : settings.mode === 'slice' ? .72 : .16) * detailFade);
-                this.updateUniforms(entry.lines.material, camera, drawSettings, occluders, box.avatar || box.landmark || box.guide ? .95 : .65, true);
+                this.writeView(entry.mesh.geometry,detailed && settings.faces ? geometry.triangles : [],
+                    settings.mode==='slice' ? geometry.normals : null,camera,settings);
+                this.writeView(entry.lines.geometry,settings.outlines ? geometry.edges : [],null,camera,settings);
+                const rays = filterRays ? rayList(box) : allRays;
+                this.updateUniforms(entry.mesh.material, camera, drawSettings, rays, (box.guide ? .95 : emphasis ? .65 : box.avatar ? .4 : settings.mode === 'slice' ? .72 : .16) * detailFade);
+                this.updateUniforms(entry.lines.material, camera, drawSettings, rays, box.avatar || box.landmark || box.guide ? .95 : .65, true);
                 for(const object of [entry.mesh,entry.lines]){object.material.uniforms.rayTransform.value.identity();object.material.uniforms.rayPivot.value.set(0,0,0,0);if(world.objectStimulus){object.material.uniforms.rayTransform.value.fromArray(world.objectStimulus.matrix);object.material.uniforms.rayPivot.value.copy(vector(world.objectStimulus.pivot));}}
                 entry.mesh.visible = settings.faces && detailed && geometry.triangles.length > 0;
                 entry.lines.visible = settings.outlines && geometry.edges.length > 0;
@@ -265,7 +394,7 @@
                 entry.mesh.visible=entry.lines.visible=false;if(!active||(settings.screenFocus&&settings.screenFocus!=='all'&&settings.screenFocus!==face.id))continue;
                 for(const [object,data,isLine]of[[entry.mesh,screenGeometry[face.id].triangles,false],[entry.lines,screenGeometry[face.id].edges,true]]){
                     object.geometry=this.geometry(data,object.geometry);
-                    this.updateUniforms(object.material,camera,settings,occluders,settings.screenOpacity*(isLine?2:1),isLine);
+                    this.updateUniforms(object.material,camera,settings,allRays,settings.screenOpacity*(isLine?2:1),isLine);
                     object.material.uniforms.solidSlice.value=false;object.material.transparent=true;object.material.depthTest=false;object.material.depthWrite=false;
                     if(world.objectStimulus){object.material.uniforms.rayTransform.value.fromArray(world.objectStimulus.matrix);object.material.uniforms.rayPivot.value.copy(vector(world.objectStimulus.pivot));}else{object.material.uniforms.rayTransform.value.identity();object.material.uniforms.rayPivot.value.set(0,0,0,0);}
                     object.visible=data.positions.length>0&&(isLine||settings.faces);
@@ -289,8 +418,7 @@
             this.monitor.visible=(settings.mode==='projection'&&settings.monitor)||(settings.mode==='slice'&&settings.sections);
             this.monitor.scale.set(settings.monitorHalf[0]/4,settings.monitorHalf[1]/2,settings.monitorHalf[2]/4);this.monitor.position.z=-3+3*settings.monitorHalf[2]/4;
             const camera = D.makeCamera(player, settings, world);
-            const budget = moving && this.pixelBudget === SOFTWARE_PIXEL_BUDGET
-                ? SOFTWARE_MOVING_PIXEL_BUDGET : this.pixelBudget;
+            const budget = moving ? this.movingBudget : this.pixelBudget;
             const ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(budget / (rect.width * rect.height)));
             if (this.width !== rect.width || this.height !== rect.height || this.renderer.getPixelRatio() !== ratio) {
                 this.width = rect.width;
@@ -318,6 +446,18 @@
             }
             const drawKey=JSON.stringify([key,outer,showAvatar,rect.width,rect.height,ratio]);
             if(drawKey===this.lastDrawKey){this.stats.skippedDraws++;return this.snapshot();}
+            // Account for drivers whose GPU name is hidden. Step down only on
+            // sustained slow motion, always restoring the reading resolution at rest.
+            if (Number.isFinite(this.movingBudget) && this.movingBudget > MIN_MOVING_PIXELS) {
+                const now = performance.now(), gap = now - this.lastMotion;
+                if (moving && this.lastMotion && gap > 40 && gap < 300) this.slowFrames++;
+                else this.slowFrames = 0;
+                if (this.slowFrames >= 5) {
+                    this.movingBudget = Math.max(MIN_MOVING_PIXELS, Math.floor(this.canvas.width*this.canvas.height/2));
+                    this.slowFrames = 0;
+                }
+                this.lastMotion = moving ? now : 0;
+            }
             if(camera.occlusionEye)for(const entry of [...this.pool.values(),...this.screenPool.values()])for(const material of [entry.mesh.material,entry.lines.material])material.uniforms.eye4D.value.copy(vector(camera.occlusionEye));
             this.skyDome.position.copy(this.camera.position);
             const started = performance.now(); this.renderer.render(this.scene, this.camera); this.lastDrawKey=drawKey;this.stats.drawFrames++; this.stats.drawMs = performance.now() - started;

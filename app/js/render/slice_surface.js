@@ -87,15 +87,138 @@
         }
         return result;
     }
+    // Horizontal rotation leaves Y vertical. Solve for the dominant normal
+    // component to avoid division by a near-zero value as the player turns.
+    function footprintOf(box,camera,cuts) {
+        const {r,u,f,n} = camera.frame;
+        if (u.y !== 1 || n.y !== 0 || r.y !== 0 || f.y !== 0) return null;
+        const {min,max} = box;
+        const axes = ['x','z','w'].sort((a,b)=>Math.abs(n[b])-Math.abs(n[a]));
+        const [depth,a,b] = axes, offset = C.dot(camera.player,n);
+        // Keep the general slicer's boundary convention for coincident planes.
+        if (Math.abs(n[depth]) > 1-1e-10) {
+            const boundaries = cuts && depth !== 'w' ? cuts : [min[depth],max[depth]];
+            if (boundaries.some(x=>Math.abs(x*n[depth]-offset)<2e-5)) return null;
+        }
+        const footprint = [[min[a],min[b]],[max[a],min[b]],[max[a],max[b]],[min[a],max[b]]].map(([x,z])=>{
+            const p = C.vec();
+            p[a] = x;
+            p[b] = z;
+            p[depth] = (offset-x*n[a]-z*n[b])/n[depth];
+            return p;
+        });
+        const [p,q,t] = footprint;
+        const right = v => C.dot(v,r), forward = v => C.dot(v,f);
+        if ((right(q)-right(p))*(forward(t)-forward(p)) < (right(t)-right(p))*(forward(q)-forward(p))) footprint.reverse();
+        const lower = split(footprint,depth,min[depth],1).inside;
+        return split(lower,depth,max[depth],-1).inside;
+    }
+    function prismFaces(box,camera) {
+        const polygon = footprintOf(box,camera);
+        if (!polygon) return null;
+        if (polygon.length<3) return [];
+        const top = polygon.map(v=>({...v,y:box.max.y})), bottom = polygon.map(v=>({...v,y:box.min.y}));
+        const faces = [
+            {polygon:top,n:{normal:[0,1,0],world:C.vec(0,1)}},
+            {polygon:bottom.slice().reverse(),n:{normal:[0,-1,0],world:C.vec(0,-1)}}
+        ];
+        const {r,f} = camera.frame;
+        for (let i=0;i<top.length;i++) {
+            const j = (i+1)%top.length;
+            const dx = C.dot(top[j],r)-C.dot(top[i],r), dz = C.dot(top[j],f)-C.dot(top[i],f);
+            const length = Math.hypot(dx,dz);
+            if (length<EPS) return null;
+            const normal = [dz/length,0,dx/length];
+            const world = C.vec();
+            for (const k of C.AXES) world[k] = normal[0]*r[k]-normal[2]*f[k];
+            faces.push({polygon:[bottom[i],bottom[j],top[j],top[i]],n:{normal,world}});
+        }
+        return faces;
+    }
+    // Partition the grid at its strip boundaries. Adjacent occupied cells
+    // share their interior wall, so emit only the exterior faces and creases.
+    function sliceGrid(grid,camera) {
+        const {min,max,cuts,strips} = grid;
+        const domain = footprintOf(grid,camera,cuts);
+        if (!domain) return null;
+        const right = v => C.dot(v,camera.frame.r), forward = v => C.dot(v,camera.frame.f);
+        const result = new Map(strips.map(box=>[box.id,{triangles:[],normals:[],edges:[]}]));
+        const last = cuts.length-2;
+        const occupied = (i,j) => i>=0 && j>=0 && i<=last && j<=last && (i%2 || j%2);
+        const along = (p,q,k,value) => Math.abs(p[k]-value)<EPS && Math.abs(q[k]-value)<EPS;
+        const corners = new Map();
+        function extrude(poly,i,j) {
+            const xStrip = i%2 ? i-1 : Infinity, zStrip = j%2 ? j : Infinity;
+            const g = result.get(strips[Math.min(xStrip,zStrip)].id);
+            const top = poly.map(v=>({...v,y:max.y})), bottom = poly.map(v=>({...v,y:min.y}));
+            for (let k=2;k<poly.length;k++) {
+                g.triangles.push([top[0],top[k-1],top[k]],[bottom[0],bottom[k],bottom[k-1]]);
+                g.normals.push([0,1,0],[0,-1,0]);
+            }
+            for (let k=0;k<poly.length;k++) {
+                const next = (k+1)%poly.length, p = poly[k], q = poly[next];
+                if ((occupied(i-1,j) && along(p,q,'x',cuts[i])) ||
+                    (occupied(i+1,j) && along(p,q,'x',cuts[i+1])) ||
+                    (occupied(i,j-1) && along(p,q,'z',cuts[j])) ||
+                    (occupied(i,j+1) && along(p,q,'z',cuts[j+1]))) continue;
+                const dx = right(q)-right(p), dz = forward(q)-forward(p), length = Math.hypot(dx,dz);
+                if (length<EPS) continue;
+                const normal = [dz/length,0,dx/length];
+                g.triangles.push([bottom[k],bottom[next],top[next]],[bottom[k],top[next],top[k]]);
+                g.normals.push(normal,normal);
+                g.edges.push([top[k],top[next]],[bottom[k],bottom[next]]);
+                for (const index of [k,next]) {
+                    const v = poly[index], key = Math.round(right(v)*1e6)+','+Math.round(forward(v)*1e6);
+                    const previous = corners.get(key);
+                    if (previous && dot3(previous,normal)<.99999) g.edges.push([top[index],bottom[index]]);
+                    corners.set(key,normal);
+                }
+            }
+        }
+        let rows = domain;
+        for (let i=0;i<=last && rows.length>=3;i++) {
+            const row = split(rows,'x',cuts[i+1],-1);
+            rows = row.outside;
+            let cells = row.inside;
+            for (let j=0;j<=last && cells.length>=3;j++) {
+                const cell = split(cells,'z',cuts[j+1],-1);
+                cells = cell.outside;
+                if (occupied(i,j) && cell.inside.length>=3) extrude(cell.inside,i,j);
+            }
+        }
+        return result;
+    }
     function build(boxes,camera){
         // The camera is fixed throughout this build; shared triangle vertices repeat often.
         camera={...camera,surfacePointCache:new WeakMap()};
         const geometries=new Map(),records=[],stats={inputTriangles:0,outputTriangles:0,removedArea:0,outlineSegments:0};
         boxes.forEach((box,index)=>{
-            const base=D.sliceGeometry(box,camera),out={triangles:[],normals:[],edges:[]};geometries.set(box.id,out);stats.inputTriangles+=base.triangles.length;
-            const points=base.triangles.flat(),interior=Object.fromEntries(C.AXES.map(k=>[k,points.length?points.reduce((s,p)=>s+p[k],0)/points.length:0]));
+            const out={triangles:[],normals:[],edges:[]};
+            geometries.set(box.id,out);
+            const prism = prismFaces(box,camera);
+            let faces = prism;
+            if (!faces) {
+                const base = D.sliceGeometry(box,camera);
+                const points=base.triangles.flat(),interior=Object.fromEntries(C.AXES.map(k=>[k,points.length?points.reduce((s,p)=>s+p[k],0)/points.length:0]));
+                faces = facePolygons(base.triangles,interior,camera);
+            }
+            if (!faces.length) return;
+            for (const face of faces) stats.inputTriangles += face.polygon.length - 2;
+            if (prism && boxes.length === 1) {
+                // Single landmarks and avatars have no neighboring seams.
+                for (const {polygon,n} of faces) {
+                    for (let i=2;i<polygon.length;i++) {
+                        out.triangles.push([polygon[0],polygon[i-1],polygon[i]]);
+                        out.normals.push(n.normal);
+                    }
+                    if (n.normal[1] === 0) {
+                        out.edges.push([polygon[0],polygon[1]],[polygon[2],polygon[3]],[polygon[0],polygon[3]]);
+                    }
+                }
+                return;
+            }
             const neighbors=boxes.map((b,i)=>({box:b,index:i})).filter(n=>n.index!==index&&boundsOverlap(box,n.box));
-            for(const {polygon,n} of facePolygons(base.triangles,interior,camera)){
+            for(const {polygon,n} of faces){
                 let fragments=[polygon];
                 for(const neighbor of neighbors){
                     fragments=fragments.flatMap(poly=>subtract(poly,neighbor.box,n.world,PROBE));
@@ -113,9 +236,9 @@
                 stats.removedArea+=Math.max(0,initialArea-retained);
             }
         });
-        const edges=outlines(records,camera);for(const[id,g]of geometries){g.edges=edges.get(id)||[];stats.outputTriangles+=g.triangles.length;stats.outlineSegments+=g.edges.length;}
+        const edges=outlines(records,camera);for(const[id,g]of geometries){g.edges=edges.get(id)||g.edges;stats.outputTriangles+=g.triangles.length;stats.outlineSegments+=g.edges.length;}
         return{geometries,stats};
     }
     function pack(geometry,camera,settings){const data=D.packGeometry(geometry.triangles,camera,settings);data.normals=[];for(const n of geometry.normals)for(let i=0;i<3;i++)data.normals.push(n[0],n[1],n[2]);return data;}
-    return{VERSION:'slice-solid-1',build,pack,area};
+    return{VERSION:'slice-solid-1',build,sliceGrid,pack,area};
 });

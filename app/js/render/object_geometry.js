@@ -16,6 +16,28 @@
         basis.local=(p,o)=>{const x=p.x-o.x,y=p.y-o.y,z=p.z-o.z,w=p.w-o.w,dot=v=>x*v.x+y*v.y+z*v.z+w*v.w;return {r:dot(basis.r),u:dot(basis.u),f:dot(basis.f),n:dot(basis.n)};};basis.snapshot=()=>C.clone({r:basis.r,u:basis.u,f:basis.f,n:basis.n,pitch:basis.pitch});
         return {...camera,frame:basis,eye:R.apply(inverse,shift(camera.eye,object.pivot,-1)),player:R.apply(inverse,shift(camera.player,object.pivot,-1))};
     }
+    // The spatial tasks use two perpendicular sets of strips with a common
+    // height and W extent. Verify the layout before using the grid shortcuts.
+    function spatialGrid(boxes) {
+        const strips = boxes.filter(b => b.id.startsWith('grid-'));
+        if (strips.length !== 22) return null;
+        const min = {...strips[1].min, z:strips[0].min.z};
+        const max = {...strips[1].max, z:strips[0].max.z};
+        const step = 2, radius = 10, half = .025;
+        const cuts = [min.x];
+        if (min.x !== min.z || max.x !== max.z || min.x >= -radius-half || max.x <= radius+half) return null;
+        for (let i = 0; i < strips.length; i++) {
+            const axis = i % 2 ? 'z' : 'x', center = Math.floor(i / 2) * step - radius;
+            const box = strips[i];
+            for (const k of C.AXES) {
+                if (box.min[k] !== (k === axis ? center - half : min[k]) ||
+                    box.max[k] !== (k === axis ? center + half : max[k])) return null;
+            }
+            if (axis === 'x') cuts.push(box.min.x,box.max.x);
+        }
+        cuts.push(max.x);
+        return {min,max,step,radius,half,cuts,strips};
+    }
     function build(object,camera,settings){
         // Surface topology depends on the slice/near plane, not tangential travel.
         // Keep only the latest result per object. Serialize mutable stimulus data
@@ -42,9 +64,21 @@
             const offset=C.dot(local.player,local.frame.n),anchor=Object.fromEntries(C.AXES.map(k=>[k,local.frame.n[k]*offset]));
             local.eye=anchor;local.player=anchor;
         }
-        const slice=settings.mode==='slice'?S.build(object.boxes,local):null;
+        const identity = C.AXES.every(k => object.pivot[k] === 0) &&
+            object.matrix.every((v,i) => v === (i%5 === 0 ? 1 : 0));
+        let slice;
+        if (settings.mode === 'slice') {
+            const grid = identity && object.id.endsWith('-world-2') && spatialGrid(object.boxes);
+            const rest = grid && object.boxes.filter(b => !b.id.startsWith('grid-'));
+            const separate = grid && rest.every(b => b.max.y < grid.min.y-.0001 || b.min.y > grid.max.y+.0001);
+            const strips = separate && S.sliceGrid(grid,local);
+            slice = S.build(strips ? rest : object.boxes,local);
+            if (strips) for (const [id,geometry] of strips) slice.geometries.set(id,geometry);
+        }
         const result=object.boxes.map(box=>{
-            const geometry=settings.mode==='slice'?slice.geometries.get(box.id):D.projectionGeometry(box,local,settings),mapped={triangles:geometry.triangles.map(t=>t.map(toWorld)),edges:geometry.edges.map(e=>e.map(toWorld)),normals:geometry.normals||[]};
+            const geometry=settings.mode==='slice'?slice.geometries.get(box.id):D.projectionGeometry(box,local,settings);
+            if (identity) return {...box,observationGeometry:geometry};
+            const mapped={triangles:geometry.triangles.map(t=>t.map(toWorld)),edges:geometry.edges.map(e=>e.map(toWorld)),normals:geometry.normals||[]};
             // AABB is conservative culling only. The rendered geometry retains the exact rotated shape.
             const corners=D.boxCorners(box).map(toWorld),bound=key=>Object.fromEntries(C.AXES.map(k=>[k,Math[key](...corners.map(p=>p[k]))]));
             return {...box,min:bound('min'),max:bound('max'),observationGeometry:mapped};
@@ -75,5 +109,5 @@
         return {shapeMatches:difference<=1e-6+total*1e-7,uncoveredBoundaryArea:difference,totalBoundaryArea:total,shapeMetric:'fixed-W-symmetric-boundary-coverage'};
     }
     function evaluatePose(id,answer,target){const poseError=R.poseError(answer,target,symmetryMatrices(id)),frame={r:C.vec(1),u:C.vec(0,1),f:C.vec(0,0,1),n:C.vec(0,0,0,1)},camera={eye:C.vec(),player:C.vec(),frame},settings={...D.DEFAULTS,mode:'slice'},mesh=matrix=>build(stimulus(id,matrix,C.vec()),camera,settings).flatMap(b=>b.observationGeometry.triangles),shape=compareBoundaryMeshes(mesh(answer),mesh(target));return {version:'rotation-assessment-2',poseError,poseMetric:'symmetry-minimized-normalized-matrix-distance',poseMatches:poseError<1e-5,...shape,note:'断面の一致だけで全4D姿勢の一致とは判定しません。'};}
-    return {VERSION,shapes,stimulus,localCamera,build,signature,symmetryMatrices,compareBoundaryMeshes,evaluatePose};
+    return {VERSION,shapes,stimulus,localCamera,build,spatialGrid,signature,symmetryMatrices,compareBoundaryMeshes,evaluatePose};
 });

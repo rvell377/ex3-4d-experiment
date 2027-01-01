@@ -5,7 +5,7 @@
     if(flow.blocked)return;
     if(example&&!flow.active){location.replace('participant.html');return;}
     const B=V3Battery,C=V3Contracts,R=V3Rotation,G=V3BatteryGeometry,$=id=>document.getElementById(id),pose=new R.ObjectPose();
-    let spatialStimulus=null;
+    let spatialStimulus=null, zoomUntil=0;
     let runtime=null,taskLayout=null,spatialOffset=0,cameraControls=null,spatialCamera=new V3SpatialCamera.Camera();
     const inWorld=()=>!!item?.points&&session.condition.spatialDisplay==='world-2';
     const visual=()=>!!item?.points&&['visual-1','world-2'].includes(session.condition.spatialDisplay);
@@ -153,7 +153,7 @@
             $('battery-submit').textContent='見本の答えを確認する';
             $('battery-skip').hidden=true;
         }
-        if(inWorld()){cameraControls=new V3SpatialCameraControls.Controls($('battery-main'),$('spatial-camera-controls'),spatialCamera,()=>!locked&&session.pausedAt==null,(type,data)=>{if(type)record(type,data);cameraControls?.refresh();dirty=true;},renderers[0]);record('camera_initial',{...spatialCamera.snapshot(),interactionVersion:'shared-observation-2'});}
+        if(inWorld()){cameraControls=new V3SpatialCameraControls.Controls($('battery-main'),$('spatial-camera-controls'),spatialCamera,()=>!locked&&session.pausedAt==null,(type,data)=>{if(type)record(type,data);if(type==='outer_observation_zoom')zoomUntil=performance.now()+150;dirty=true;},renderers[0]);record('camera_initial',{...spatialCamera.snapshot(),interactionVersion:'shared-observation-2'});}
         for(const e of $('battery-answer').elements)e.disabled=false;$('battery-abort').disabled=example;syncDisplayAids();if(example)$('battery-display-aids').hidden=true;updateCurrent();dirty=true;
     }
     function updateCurrent(){if(item.kind==='rotation'){const old=$('current-basis');old?.remove();const pre=document.createElement('pre');pre.id='current-basis';pre.textContent='現在の4軸方向\n'+basis(pose.matrix).map(r=>r.join(' ')).join('\n');$('battery-reference').append(pre);}if(die){const old=$('current-die');old?.remove();const pre=document.createElement('pre');pre.id='current-die';pre.textContent='現在位置 '+JSON.stringify(die.position)+'\n'+cellRows(B.flat(die.matrix)).map(r=>r.join(' ')).join('\n');if(item.kind==='roll-reproduce')$('battery-reference').append(pre);}dirty=true;}
@@ -239,7 +239,7 @@
         const dt = lastFrame == null ? 0 : (now - lastFrame) / 1000;
         lastFrame = now;
         const stepped = cameraControls?.step(dt);
-        const moving = Boolean(stepped || cameraControls?.drag);
+        const moving = Boolean(stepped || cameraControls?.drag || now < zoomUntil);
         if (stepped || moving !== wasMoving) dirty = true;
         wasMoving = moving;
         if (dirty && item && renderers.length) {
@@ -247,6 +247,7 @@
                 const settings = displaySettings();
                 const player = inWorld() ? spatialCamera : visual() ? G.spatialPlayer(spatialOffset) : G.player(item.offset || 0);
                 for (const view of views) view.v.render(Object.assign(view.world,{objectStimulus:view.object()}),player,settings,moving);
+                cameraControls?.refresh();
                 updateOverlay(player,settings);
                 dirty = false;
             } catch (e) {
