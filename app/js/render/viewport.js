@@ -2,6 +2,9 @@
     'use strict';
     const T = window.THREE, C = window.V3Contracts, D = window.V3Display, S = window.V3SliceSurface, H = window.V3Screens, O=window.V3Observation;
     const MAX_BOXES = 64;
+    const TASK_PIXEL_BUDGET = 360000;
+    const SOFTWARE_PIXEL_BUDGET = 120000;
+    const SOFTWARE_MOVING_PIXEL_BUDGET = 40000;
     const skyVertexShader = `
         varying vec3 vDir;
         void main() {
@@ -61,21 +64,17 @@
         uniform float farDistance;
         varying vec4 vSource;
         varying float vInverseDepth;
-        bool blocked(vec4 source, vec4 lo, vec4 hi) {
-            vec4 start = rayTransform * (eye4D-rayPivot);
-            source = rayTransform * (source-rayPivot);
-            vec4 direction = source - start;
-            float enter = 0.0; float leave = 1.0;
-            for (int k = 0; k < 4; k++) {
-                if (abs(direction[k]) < 0.000001) {
-                    if (start[k] < lo[k] || start[k] > hi[k]) return false;
-                } else {
-                    float a = (lo[k] - start[k]) / direction[k];
-                    float b = (hi[k] - start[k]) / direction[k];
-                    enter = max(enter, min(a, b)); leave = min(leave, max(a, b));
-                    if (leave < enter) return false;
-                }
-            }
+        bool blocked(vec4 start, vec4 inverseDirection, bvec4 parallel, vec4 lo, vec4 hi) {
+            // Parallel axes are either already outside the slab or impose no bound.
+            bvec4 below = lessThan(start,lo), above = greaterThan(start,hi);
+            if ((parallel.x && (below.x || above.x)) || (parallel.y && (below.y || above.y)) ||
+                (parallel.z && (below.z || above.z)) || (parallel.w && (below.w || above.w))) return false;
+            vec4 a = (lo - start) * inverseDirection;
+            vec4 b = (hi - start) * inverseDirection;
+            vec4 nearT = mix(min(a,b), vec4(0.0), vec4(parallel));
+            vec4 farT = mix(max(a,b), vec4(1.0), vec4(parallel));
+            float enter = max(0.0, max(max(nearT.x, nearT.y), max(nearT.z, nearT.w)));
+            float leave = min(1.0, min(min(farT.x, farT.y), min(farT.z, farT.w)));
             return enter < 0.9998 && leave > 0.0002 && leave - enter > 0.000002;
         }
         void main() {
@@ -85,9 +84,19 @@
             float distance4D = length(source - player4D);
             if (distance4D >= farDistance) discard;
             if (useOcclusion) {
+                vec4 start = rayTransform * (eye4D-rayPivot);
+                vec4 end = rayTransform * (source-rayPivot);
+                vec4 direction = end - start;
+                bvec4 parallel = lessThan(abs(direction), vec4(0.000001));
+                vec4 inverseDirection = 1.0 / mix(direction, vec4(1.0), vec4(parallel));
+                // Reject boxes outside the segment bounds before the slab test.
+                vec4 segmentMin = min(start,end) - vec4(0.00001);
+                vec4 segmentMax = max(start,end) + vec4(0.00001);
                 for (int i = 0; i < ${limit}; i++) {
                     if (i >= boxCount) break;
-                    if (blocked(source, boxesMin[i], boxesMax[i])) discard;
+                    vec4 lo = boxesMin[i], hi = boxesMax[i];
+                    if (any(greaterThan(lo,segmentMax)) || any(lessThan(hi,segmentMin))) continue;
+                    if (blocked(start,inverseDirection,parallel,lo,hi)) discard;
                 }
             }
             float fade = 1.0 - smoothstep(fadeStart, farDistance, distance4D);
@@ -113,9 +122,16 @@
             } else gl_FragColor = vec4(color, opacity * fade);
         }`;
     const vector = p => new T.Vector4(p.x, p.y, p.z, p.w);
+    function taskPixelBudget(gl) {
+        const debug = gl.getExtension('WEBGL_debug_renderer_info');
+        const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+        return /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(renderer)
+            ? SOFTWARE_PIXEL_BUDGET : TASK_PIXEL_BUDGET;
+    }
     class Viewport4D {
-        constructor(canvas) {
-            this.canvas = canvas; this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+        constructor(canvas, { task = false } = {}) {
+            this.canvas = canvas; this.renderer = new T.WebGLRenderer({ canvas, antialias: !task, alpha: false, preserveDrawingBuffer: true });
+            this.pixelBudget = task ? taskPixelBudget(this.renderer.getContext()) : Infinity;
             this.onContextRestored=()=>{this.lastDrawKey='';};canvas.addEventListener('webglcontextrestored',this.onContextRestored);
             this.renderer.setClearColor('#101c2d'); this.scene = new T.Scene();
             this.skyDome = new T.Mesh(new T.SphereGeometry(50, 24, 16), new T.ShaderMaterial({ vertexShader: skyVertexShader, fragmentShader: skyFragmentShader, side: T.BackSide, depthWrite: false, depthTest: false }));
@@ -266,14 +282,23 @@
             const v = new T.Vector3(p.x,p.y,p.z).project(this.camera);
             return Number.isFinite(v.x+v.y+v.z) ? {x:v.x,y:v.y,visible:v.z>=-1&&v.z<=1} : null;
         }
-        render(world, player, settings) {
+        render(world, player, settings, moving = false) {
+            const rect = this.canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return this.snapshot();
             D.validateSettings(settings);
             this.monitor.visible=(settings.mode==='projection'&&settings.monitor)||(settings.mode==='slice'&&settings.sections);
             this.monitor.scale.set(settings.monitorHalf[0]/4,settings.monitorHalf[1]/2,settings.monitorHalf[2]/4);this.monitor.position.z=-3+3*settings.monitorHalf[2]/4;
-            const camera = D.makeCamera(player, settings, world), rect = this.canvas.getBoundingClientRect();
-            const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-            if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
-            if (this.width !== rect.width || this.height !== rect.height) { this.width = rect.width; this.height = rect.height; this.renderer.setSize(rect.width, rect.height, false); this.camera.aspect = rect.width / Math.max(1, rect.height); this.camera.updateProjectionMatrix(); }
+            const camera = D.makeCamera(player, settings, world);
+            const budget = moving && this.pixelBudget === SOFTWARE_PIXEL_BUDGET
+                ? SOFTWARE_MOVING_PIXEL_BUDGET : this.pixelBudget;
+            const ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(budget / (rect.width * rect.height)));
+            if (this.width !== rect.width || this.height !== rect.height || this.renderer.getPixelRatio() !== ratio) {
+                this.width = rect.width;
+                this.height = rect.height;
+                this.renderer.setDrawingBufferSize(rect.width, rect.height, ratio);
+                this.camera.aspect = rect.width / rect.height;
+                this.camera.updateProjectionMatrix();
+            }
             if (this.lastWorld !== world) { this.lastKey = ''; this.lastDrawKey = ''; this.lastWorld = world; }
             this.observer.use(settings.mode);
             const outer=settings.reviewMatchedObserver?O.solveReviewReference(this.orbit,settings,camera.pitch):O.solve(this.orbit,settings,camera.pitch);this.lastOuter=outer;this.camera.up.fromArray(outer.up);this.camera.position.fromArray(outer.position);this.camera.lookAt(new T.Vector3().fromArray(outer.target));

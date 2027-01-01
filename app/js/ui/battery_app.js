@@ -108,7 +108,7 @@
     function basis(matrix){return C.AXES.map((k,i)=>[k.toUpperCase(),...C.AXES.map((_,j)=>matrix[j*4+i].toFixed(3))]);}
     function cellRows(matrix){const d=new TesseractDie4D({matrix:B.nested(matrix)});return Array.from({length:8},(_,i)=>[item.labels[i],d.getDirectionOfCell(i+1)]);}
     function dispose(){cameraControls?.dispose();cameraControls=null;labelLayer.replaceChildren();wBadge.hidden=true;statusPill.hidden=true;for(const v of renderers){v.renderer.forceContextLoss();v.dispose();}for(const id of ['battery-main','battery-target']){const canvas=$(id);canvas.replaceWith(canvas.cloneNode(false));}renderers=[];views=[];}
-    function addView(canvas,object,label){const v=new V3Viewport.Viewport4D(canvas);v.observer.use(session.condition.mode);v.setObservationPreset('overview');const objects=['rotation','image'].includes(item.kind)?[G.object(item,item.initial),G.object(item,item.target),...(item.kind==='image'?G.choices(item,session.condition.mode).matrices.map(m=>G.object(item,m)):[])]:[object()];v.orbit=visual()?{kind:'overview',yaw:.55,pitch:.45,distance:8,target:[0,0,-2],fov:30,face:null}:G.observation(objects,session.condition.mode,item.offset||0);if(inWorld())v.setObservationPreset('walk');record('initial_observer',{label,state:v.observer.snapshot()});renderers.push(v);views.push({v,object,label,world:objectWorld(null)});return v;}
+    function addView(canvas,object,label){const v=new V3Viewport.Viewport4D(canvas,{task:true});canvas.addEventListener('webglcontextrestored',()=>{dirty=true;});v.observer.use(session.condition.mode);v.setObservationPreset('overview');const objects=['rotation','image'].includes(item.kind)?[G.object(item,item.initial),G.object(item,item.target),...(item.kind==='image'?G.choices(item,session.condition.mode).matrices.map(m=>G.object(item,m)):[])]:[object()];v.orbit=visual()?{kind:'overview',yaw:.55,pitch:.45,distance:8,target:[0,0,-2],fov:30,face:null}:G.observation(objects,session.condition.mode,item.offset||0);if(inWorld())v.setObservationPreset('walk');record('initial_observer',{label,state:v.observer.snapshot()});renderers.push(v);views.push({v,object,label,world:objectWorld(null)});return v;}
     function objectWorld(object){return {manifest:{version:B.VERSION,seed:item.id,landmarks:[]},solids:[],objectStimulus:object};}
     $('numeric-answer').addEventListener('change',e=>{if(session?.condition.measurement&&!locked&&session.pausedAt==null)record('numeric_changed',{field:e.target.name,value:e.target.value});});$('battery-choice').onchange=()=>{if(session?.condition.measurement&&!locked&&session.pausedAt==null)record('cell_choice_changed',{value:$('battery-choice').value});};
     function setNumeric(fields){$('numeric-answer').replaceChildren(...fields.map(([id,label])=>{const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.name=id;input.type='number';input.step='any';input.required=true;input.value=inWorld()?'':'0';input.placeholder='推定値';if(inWorld()&&item.kind!=='position'){input.min='0';if(item.kind==='angle')input.max='180';}l.append(input);return l;}));}
@@ -234,5 +234,26 @@
     window.addEventListener('blur',()=>{cameraControls?.release();if(session&&!session.ended)record('window_focus_lost',{hidden:document.hidden});});window.addEventListener('focus',()=>{if(session&&!session.ended)record('window_focus_returned');});document.addEventListener('visibilitychange',()=>{if(document.hidden&&runtime){pause('hidden');runtime.save(false);}});
     window.getBatteryDiagnostics=()=>session?{version:B.VERSION,kind:session.condition.kind,split:session.condition.split,index:session.index,count:session.items.length,ended:session.ended,paused:session.pausedAt!=null,locked,aidsLocked:aidsLocked(),displaySettings:item&&!session.ended?displaySettings():null,avatarVisible:renderers[0]?.lastCamera?.avatarVisible??false,result:session.ended?session.result():null,spatialDisplay:session.condition.spatialDisplay,spatialOffset,outerObservation:renderers[0]?.observer.snapshot()||null,spatialCamera:inWorld()?spatialCamera.snapshot():null,viewCount:views.length,rendered:views.every(v=>!!v.v.lastCamera)}:null;
     let lastFrame=null;
-    function animate(now){const dt=lastFrame==null?0:(now-lastFrame)/1000;lastFrame=now;if(cameraControls?.step(dt))dirty=true;if(dirty&&item&&renderers.length){try{const s=displaySettings(),p=inWorld()?spatialCamera:visual()?G.spatialPlayer(spatialOffset):G.player(item.offset||0);for(const view of views)view.v.render(Object.assign(view.world,{objectStimulus:view.object()}),p,s);updateOverlay(p,s);dirty=false;}catch(e){$('battery-error').textContent=e.message;}}requestAnimationFrame(animate);}requestAnimationFrame(animate);
+    let wasMoving = false;
+    function animate(now) {
+        const dt = lastFrame == null ? 0 : (now - lastFrame) / 1000;
+        lastFrame = now;
+        const stepped = cameraControls?.step(dt);
+        const moving = Boolean(stepped || cameraControls?.drag);
+        if (stepped || moving !== wasMoving) dirty = true;
+        wasMoving = moving;
+        if (dirty && item && renderers.length) {
+            try {
+                const settings = displaySettings();
+                const player = inWorld() ? spatialCamera : visual() ? G.spatialPlayer(spatialOffset) : G.player(item.offset || 0);
+                for (const view of views) view.v.render(Object.assign(view.world,{objectStimulus:view.object()}),player,settings,moving);
+                updateOverlay(player,settings);
+                dirty = false;
+            } catch (e) {
+                $('battery-error').textContent = e.message;
+            }
+        }
+        requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
 })();
